@@ -1341,6 +1341,50 @@ static fxHandle_t CG_RegisterOptionalLightningEffect(const char *path) {
 	return trap->FX_RegisterEffect(path);
 }
 
+// Collision and renderer slots must be allocated in server configstring
+// order, once per source, including sources first placed after joining.
+void CG_RegisterSubBSPs(void)
+{
+	while (cgs.registeredSubBSPs + 1 < MAX_SUB_BSP) {
+		const int slot = cgs.registeredSubBSPs + 1;
+		const char *name = CG_ConfigString(CS_BSP_MODELS + slot);
+		int sub;
+		if (!name[0])
+			break;
+		if (name[0] != '#' || !name[1] || strstr(name, "..") || strchr(name, '\\') ||
+			strlen(name + 1) + sizeof("maps/.bsp") > MAX_QPATH) {
+			trap->Error(ERR_DROP, "Invalid sub-BSP name in slot %d", slot);
+			return;
+		}
+		trap->CM_LoadMap(name, qtrue);
+		for (sub = 0; sub < MAX_MODELS; ++sub) {
+			char model[MAX_QPATH];
+			vec3_t mins, maxs;
+			int j, index = cgs.numInlineModels;
+			qhandle_t handle;
+			if (sub)
+				Com_sprintf(model, sizeof(model), "*%d-%d", slot, sub);
+			handle = trap->R_RegisterModel(sub ? model : name);
+			if (!handle) {
+				if (!sub)
+					trap->Error(ERR_DROP, "Could not load sub-BSP %s", name);
+				break;
+			}
+			if (index >= MAX_MODELS) {
+				trap->Error(ERR_DROP, "Too many inline models loading %s", name);
+				return;
+			}
+			cgs.inlineDrawModel[index] = handle;
+			trap->R_ModelBounds(handle, mins, maxs);
+			for (j = 0; j < 3; ++j)
+				cgs.inlineModelMidpoints[index][j] = (mins[j] + maxs[j]) * 0.5f;
+			cgs.numInlineModels++;
+		}
+		cgs.registeredSubBSPs = slot;
+		trap->Print("Registered sub-BSP %s (%d models)\n", name, sub);
+	}
+}
+
 /*
 =================
 CG_RegisterGraphics
@@ -1845,44 +1889,9 @@ Ghoul2 Insert End
 Ghoul2 Insert Start
 */
 
-	for(i = 1; i < MAX_SUB_BSP; i++)
-	{
-		const char		*bspName = 0;
-		vec3_t			mins, maxs;
-		int				j;
-		int				sub = 0;
-		char			temp[MAX_QPATH];
-
-		bspName = CG_ConfigString( CS_BSP_MODELS+i );
-		if ( !bspName[0] )
-		{
-			break;
-		}
-
-		trap->CM_LoadMap( bspName, qtrue );
-		cgs.inlineDrawModel[breakPoint] = trap->R_RegisterModel( bspName );
-		trap->R_ModelBounds( cgs.inlineDrawModel[breakPoint], mins, maxs );
-		for ( j = 0 ; j < 3 ; j++ )
-		{
-			cgs.inlineModelMidpoints[breakPoint][j] = mins[j] + 0.5 * ( maxs[j] - mins[j] );
-		}
-		breakPoint++;
-		for(sub=1;sub<MAX_MODELS;sub++)
-		{
-			Com_sprintf(temp, MAX_QPATH, "*%d-%d", i, sub);
-			cgs.inlineDrawModel[breakPoint] = trap->R_RegisterModel( temp );
-			if (!cgs.inlineDrawModel[breakPoint])
-			{
-				break;
-			}
-			trap->R_ModelBounds( cgs.inlineDrawModel[breakPoint], mins, maxs );
-			for ( j = 0 ; j < 3 ; j++ )
-			{
-				cgs.inlineModelMidpoints[breakPoint][j] = mins[j] + 0.5 * ( maxs[j] - mins[j] );
-			}
-			breakPoint++;
-		}
-	}
+	cgs.numInlineModels = breakPoint;
+	cgs.registeredSubBSPs = 0;
+	CG_RegisterSubBSPs();
 
 	/*
 	CG_LoadingString("skins");

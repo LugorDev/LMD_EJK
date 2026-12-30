@@ -2319,6 +2319,7 @@ typedef struct cgs_s {
 	qhandle_t		gameIcons[MAX_ICONS];
 
 	int				numInlineModels;
+	int				registeredSubBSPs;
 	qhandle_t		inlineDrawModel[MAX_MODELS];
 	vec3_t			inlineModelMidpoints[MAX_MODELS];
 
@@ -2393,6 +2394,7 @@ void CG_UpdateCvars( void );
 // cg_main.c
 //
 const char *CG_ConfigString( int index );
+void CG_RegisterSubBSPs(void);
 void CG_GetGameState( void );
 const char *CG_Argv( int arg );
 

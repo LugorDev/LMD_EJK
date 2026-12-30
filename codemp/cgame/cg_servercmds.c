@@ -1034,6 +1034,9 @@ static void CG_ConfigStringModified( void ) {
 		Q_strncpyz( cgs.teamVoteString[num-CS_TEAMVOTE_STRING], str, sizeof( cgs.teamVoteString ) );
 	} else if ( num == CS_INTERMISSION ) {
 		cg.intermissionStarted = atoi( str );
+	} else if (num > CS_BSP_MODELS && num < CS_BSP_MODELS + MAX_SUB_BSP) {
+		if (cgs.serverMod == SVMOD_LMD && str[0])
+			CG_RegisterSubBSPs();
 	} else if ( num >= CS_MODELS && num < CS_MODELS+MAX_MODELS ) {
 		char modelName[MAX_QPATH];
 		strcpy(modelName, str);
