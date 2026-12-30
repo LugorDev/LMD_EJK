@@ -987,6 +987,11 @@ static void Cmd_List_f (void)
 
 static void Cmd_PrintHelp_f( void )
 {
+#ifndef DEDICATED
+	// Give cgame a chance to handle the Lugormod server help command.
+	if (com_cl_running && com_cl_running->integer && CL_GameCommand())
+		return;
+#endif
 	if ( Cmd_Argc() != 2 )
 	{
 		Com_Printf( "usage: help <command or alias>\n" );

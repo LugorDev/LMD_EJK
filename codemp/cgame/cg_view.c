@@ -392,6 +392,13 @@ static void CG_CalcIdealThirdPersonViewTarget(void)
 				vertOffset = 0;
 			}
 		}
+		if (cgs.serverMod == SVMOD_LMD && cg.predictedPlayerState.iModelScale)
+		{//like the Lugormod client, scale the offset with the player, measured from their feet
+			const float scale = cg.predictedPlayerState.iModelScale / 100.0f;
+
+			vertOffset *= scale;
+			cam.target.ideal[2] += DEFAULT_MINS_2 - DEFAULT_MINS_2 * scale;
+		}
 		cam.target.ideal[2] += vertOffset;
 	}
 	//VectorMA(cam.focus, cg_thirdPersonVertOffset.value, cameraup, cam.target.ideal);
@@ -474,6 +481,11 @@ static void CG_CalcIdealThirdPersonViewLocation(void)
 				newThirdPersonRange += fabs(((float)veh->playerState->hackingTime)/MAX_STRAFE_TIME) * 100.0f;
 			}
 		}
+	}
+
+	if (cgs.serverMod == SVMOD_LMD && cg.predictedPlayerState.iModelScale)
+	{//and pull the camera back for bigger players
+		newThirdPersonRange *= cg.predictedPlayerState.iModelScale / 100.0f;
 	}
 
 	if ( cg.snap

@@ -220,6 +220,32 @@ This is called explicitly when the gamestate is first received,
 and whenever the server updates any serverinfo flagged cvars
 ================
 */
+//Lugormod's shared weapon table gives the old Bryar (its teleporter and grapple gun) an 800ms shot with no ammo or charge
+static void CG_SetLugormodWeaponData( void )
+{
+	static weaponData_t baseBryarOld;
+	static qboolean saved = qfalse;
+
+	if ( !saved )
+	{
+		baseBryarOld = weaponData[WP_BRYAR_OLD];
+		saved = qtrue;
+	}
+
+	weaponData[WP_BRYAR_OLD] = baseBryarOld;
+	if ( cgs.serverMod == SVMOD_LMD )
+	{
+		weaponData[WP_BRYAR_OLD].ammoLow = 0;
+		weaponData[WP_BRYAR_OLD].energyPerShot = 0;
+		weaponData[WP_BRYAR_OLD].fireTime = 800;
+		weaponData[WP_BRYAR_OLD].altEnergyPerShot = 0;
+		weaponData[WP_BRYAR_OLD].altFireTime = 800;
+		weaponData[WP_BRYAR_OLD].altChargeSubTime = 0;
+		weaponData[WP_BRYAR_OLD].altChargeSub = 0;
+		weaponData[WP_BRYAR_OLD].altMaxCharge = 0;
+	}
+}
+
 void CG_ParseServerinfo( void ) {
 	const char *info = NULL;
 	const char *gamename = NULL;
@@ -313,6 +339,10 @@ void CG_ParseServerinfo( void ) {
 			cgs.pluginSet = qtrue;
 			trap->Cvar_Set("cjp_client", JOFCLIENTVERSION);
 		}
+		else if (!Q_stricmp(gamename, "^5L^7ugormod ^5v3") || !Q_stricmp(gamename, "Lugormod") || !Q_stricmp(gamename, "Lugormod X"))
+		{
+			cgs.serverMod = SVMOD_LMD;
+		}
 		else if (!Q_stricmpn(gamename, "japro", 5)) {
 			cgs.serverMod = SVMOD_JAPRO;
 			cgs.cinfo = atoi(Info_ValueForKey(info, "jcinfo"));//[JAPRO - Clientside - All - Add gamename variable to get jcinfo from japro servers]
@@ -341,6 +371,7 @@ void CG_ParseServerinfo( void ) {
 		cgs.legacyProtocol = qtrue; //v1.00
 		cgs.serverMod = SVMOD_BASEJKA;
 	}
+	CG_SetLugormodWeaponData();
 
 
 	restrictString[0] = 'r';
@@ -1299,7 +1330,7 @@ static void CG_MapRestart( void ) {
 		strftime(timeBuf, sizeof(timeBuf), "%Y-%m-%d_%H-%M-%S", gmtime(&rawtime));
 		Q_strncpyz(mapname, cgs.mapname + 5, sizeof(mapname));
 		COM_StripExtension(mapname, mapname, sizeof(mapname));
-		Com_sprintf(buf, sizeof(buf), "%s_%s_%s_%s", timeBuf, gametypeStringShort[cgs.gametype], mapname, cgs.clientinfo[cg.clientNum].name);
+		Com_sprintf(buf, sizeof(buf), "%s_%s_%s_%s", timeBuf, BG_GetGametypeStringShort(cgs.gametype), mapname, cgs.clientinfo[cg.clientNum].name);
 		Q_strstrip(buf, "\n\r;:?*<>|\"\\/ ", NULL);
 		Q_CleanStr(buf);
 		cg.recording = qtrue;

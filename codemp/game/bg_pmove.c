@@ -110,6 +110,27 @@ float	pm_waterfriction = 1.0f;
 float	pm_flightfriction = 3.0f;
 float	pm_spectatorfriction = 5.0f;
 
+float scaleh = 1.0f;
+//Lugormod sizes some movement by the model scale, other mods don't
+static QINLINE float PM_LugormodScale( void )
+{
+#ifdef _CGAME
+	if ( cgs.serverMod == SVMOD_LMD )
+		return scaleh;
+#endif
+	return 1.0f;
+}
+
+//Lugormod admins get a stronger jetpack in FFA
+static QINLINE qboolean PM_LugormodAdminJetpack( void )
+{
+#ifdef _CGAME
+	return (qboolean)(cgs.serverMod == SVMOD_LMD && pm->ps->userInt1 && pm->gametype == GT_FFA);
+#else
+	return qfalse;
+#endif
+}
+
 int		c_pmove = 0;
 
 float forceSpeedLevels[4] =
@@ -208,20 +229,24 @@ int forcePowerNeeded[NUM_FORCE_POWER_LEVELS][NUM_FORCE_POWERS] =
 	}
 };
 
-float forceJumpHeight[NUM_FORCE_POWER_LEVELS] =
+float forceJumpHeight[NUM_FORCE_POWER_LEVELS + 2] =
 {
 	32,//normal jump (+stepheight+crouchdiff = 66)
 	96,//(+stepheight+crouchdiff = 130)
 	192,//(+stepheight+crouchdiff = 226)
-	384//(+stepheight+crouchdiff = 418)
+	384,
+	1536,
+	1536
 };
 
-float forceJumpStrength[NUM_FORCE_POWER_LEVELS] =
+float forceJumpStrength[NUM_FORCE_POWER_LEVELS + 2] =
 {
 	JUMP_VELOCITY,//normal jump
 	420,
 	590,
-	840
+	840,
+	840,
+	960
 };
 
 static int GetFlipkick(playerState_t *ps) {
@@ -1395,7 +1420,16 @@ Handles user intended acceleration
 */
 static void PM_Accelerate( vec3_t wishdir, float wishspeed, float accel )
 {
-	if ((PM_GetMovePhysics() != MV_SIEGE) || pm->ps->m_iVehicleNum || pm->ps->clientNum >= CLIENT_SLOTS || pm->ps->pm_type != PM_NORMAL)
+	qboolean bunnyhop = (qboolean)(PM_GetMovePhysics() != MV_SIEGE);
+
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD && (pm->ps->fd.forcePowersActive & (1 << FP_GRIP)))
+	{//Lugormod stops you bunnyhopping away while you grip
+		bunnyhop = qfalse;
+	}
+#endif
+
+	if (bunnyhop || pm->ps->m_iVehicleNum || pm->ps->clientNum >= CLIENT_SLOTS || pm->ps->pm_type != PM_NORMAL)
 	{ //standard method, allows "bunnyhopping" and whatnot
 		int			i;
 		float		addspeed, accelspeed, currentspeed;
@@ -1596,7 +1630,7 @@ qboolean PM_ForceJumpingUp(void)
 	if ( pm->ps->groundEntityNum == ENTITYNUM_NONE && //in air
 		(pm->ps->pm_flags & PMF_JUMP_HELD) && //jumped
 		pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_0 && //force-jump capable
-		pm->ps->velocity[2] > 0 )//going up
+		(pm->ps->velocity[2] > 0 || pm->ps->fd.forcePowerLevel[FP_LEVITATION] == FORCE_LEVEL_5) )//going up
 	{
 		return qtrue;
 	}
@@ -2474,6 +2508,1117 @@ static qboolean PM_CheckJAPlusLedgeGrab( void )
 
 #endif
 
+#ifdef _CGAME
+static qboolean PM_CheckJumpLugormod( void )
+{
+	qboolean allowFlips = qtrue;
+
+	if (pm->ps->clientNum >= CLIENT_SLOTS)
+	{
+		bgEntity_t *pEnt = pm_entSelf;
+
+		if (pEnt->s.eType == ET_NPC &&
+			pEnt->s.NPC_class == CLASS_VEHICLE)
+		{ //no!
+			return qfalse;
+		}
+	}
+
+	if (pm->ps->forceHandExtend == HANDEXTEND_KNOCKDOWN ||
+		pm->ps->forceHandExtend == HANDEXTEND_PRETHROWN ||
+		pm->ps->forceHandExtend == HANDEXTEND_POSTTHROWN)
+	{
+		return qfalse;
+	}
+
+	if (pm->ps->pm_type == PM_GRAPPLING)
+	{ //there's no actual jumping while we grapple
+		return qfalse;
+	}
+
+	if (pm->ps->pm_type == PM_JETPACK)
+	{ //there's no actual jumping while we jetpack
+		return qfalse;
+	}
+
+	//Don't allow jump until all buttons are up
+	if ( pm->ps->pm_flags & PMF_RESPAWNED ) {
+		return qfalse;
+	}
+
+	if ( PM_InKnockDown( pm->ps ) || BG_InRoll( pm->ps, pm->ps->legsAnim ) )
+	{//in knockdown
+		return qfalse;
+	}
+
+	if ( pm->ps->weapon == WP_SABER )
+	{
+		saberInfo_t *saber1 = BG_MySaber( pm->ps->clientNum, 0 );
+		saberInfo_t *saber2 = BG_MySaber( pm->ps->clientNum, 1 );
+		if ( saber1
+			&& (saber1->saberFlags&SFL_NO_FLIPS) )
+		{
+			allowFlips = qfalse;
+		}
+		if ( saber2
+			&& (saber2->saberFlags&SFL_NO_FLIPS) )
+		{
+			allowFlips = qfalse;
+		}
+	}
+
+	if (pm->ps->groundEntityNum != ENTITYNUM_NONE
+		|| (pm->ps->origin[2] < pm->ps->fd.forceJumpZStart
+		&& pm->ps->fd.forcePowerLevel[FP_LEVITATION] < FORCE_LEVEL_5))
+	{
+		pm->ps->fd.forcePowersActive &= ~(1<<FP_LEVITATION);
+	}
+
+	if (pm->ps->fd.forcePowersActive & (1 << FP_LEVITATION))
+	{ //Force jump is already active.. continue draining power appropriately until we land.
+
+		if (pm->ps->fd.forcePowerDebounce[FP_LEVITATION] < pm->cmd.serverTime)
+		{
+			if ( pm->gametype == GT_DUEL
+				|| pm->gametype == GT_POWERDUEL )
+			{//jump takes less power
+				BG_ForcePowerDrain( pm->ps, FP_LEVITATION, 1 );
+			}
+			else
+			{
+				BG_ForcePowerDrain( pm->ps, FP_LEVITATION, 5 );
+			}
+			if (pm->ps->fd.forcePowerLevel[FP_LEVITATION] >= FORCE_LEVEL_2)
+			{
+				pm->ps->fd.forcePowerDebounce[FP_LEVITATION] = pm->cmd.serverTime + 300;
+			}
+			else
+			{
+				pm->ps->fd.forcePowerDebounce[FP_LEVITATION] = pm->cmd.serverTime + 200;
+			}
+		}
+	}
+
+	if (pm->ps->forceJumpFlip)
+	{ //Forced jump anim
+		int anim = BOTH_FORCEINAIR1;
+		int	parts = SETANIM_BOTH;
+		if ( allowFlips )
+		{
+			if ( pm->cmd.forwardmove > 0 )
+			{
+				anim = BOTH_FLIP_F;
+			}
+			else if ( pm->cmd.forwardmove < 0 )
+			{
+				anim = BOTH_FLIP_B;
+			}
+			else if ( pm->cmd.rightmove > 0 )
+			{
+				anim = BOTH_FLIP_R;
+			}
+			else if ( pm->cmd.rightmove < 0 )
+			{
+				anim = BOTH_FLIP_L;
+			}
+		}
+		else
+		{
+			if ( pm->cmd.forwardmove > 0 )
+			{
+				anim = BOTH_FORCEINAIR1;
+			}
+			else if ( pm->cmd.forwardmove < 0 )
+			{
+				anim = BOTH_FORCEINAIRBACK1;
+			}
+			else if ( pm->cmd.rightmove > 0 )
+			{
+				anim = BOTH_FORCEINAIRRIGHT1;
+			}
+			else if ( pm->cmd.rightmove < 0 )
+			{
+				anim = BOTH_FORCEINAIRLEFT1;
+			}
+		}
+		if ( pm->ps->weaponTime )
+		{//FIXME: really only care if we're in a saber attack anim...
+			parts = SETANIM_LEGS;
+		}
+
+		PM_SetAnim( parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+		pm->ps->forceJumpFlip = qfalse;
+		return qtrue;
+	}
+#if METROID_JUMP
+	if ( pm->waterlevel < 2 )
+	{
+		if ( pm->ps->gravity > 0 )
+		{//can't do this in zero-G
+			if ( PM_ForceJumpingUp() )
+			{//holding jump in air
+				float curHeight = pm->ps->origin[2] - pm->ps->fd.forceJumpZStart;
+				//Lugormod size scale stuff
+				curHeight /= scaleh;
+
+				//check for max force jump level and cap off & cut z vel
+				if ( ( curHeight<=forceJumpHeight[0] ||//still below minimum jump height
+					(pm->ps->fd.forcePower&&pm->cmd.upmove>=10) ) &&////still have force power available and still trying to jump up
+					curHeight < forceJumpHeight[pm->ps->fd.forcePowerLevel[FP_LEVITATION]] &&
+					pm->ps->fd.forceJumpZStart)//still below maximum jump height
+				{//can still go up
+					if ( curHeight > forceJumpHeight[0] )
+					{//passed normal jump height  *2?
+						if ( !(pm->ps->fd.forcePowersActive&(1<<FP_LEVITATION)) )//haven't started forcejump yet
+						{
+							//start force jump
+							pm->ps->fd.forcePowersActive |= (1<<FP_LEVITATION);
+							pm->ps->fd.forceJumpSound = 1;
+							//play flip
+							if ((pm->cmd.forwardmove || pm->cmd.rightmove) && //pushing in a dir
+								(pm->ps->legsAnim) != BOTH_FLIP_F &&//not already flipping
+								(pm->ps->legsAnim) != BOTH_FLIP_B &&
+								(pm->ps->legsAnim) != BOTH_FLIP_R &&
+								(pm->ps->legsAnim) != BOTH_FLIP_L
+								&& allowFlips )
+							{
+								int anim = BOTH_FORCEINAIR1;
+								int	parts = SETANIM_BOTH;
+
+								if ( pm->cmd.forwardmove > 0 )
+								{
+									anim = BOTH_FLIP_F;
+								}
+								else if ( pm->cmd.forwardmove < 0 )
+								{
+									anim = BOTH_FLIP_B;
+								}
+								else if ( pm->cmd.rightmove > 0 )
+								{
+									anim = BOTH_FLIP_R;
+								}
+								else if ( pm->cmd.rightmove < 0 )
+								{
+									anim = BOTH_FLIP_L;
+								}
+								if ( pm->ps->weaponTime )
+								{
+									parts = SETANIM_LEGS;
+								}
+
+								PM_SetAnim( parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+							}
+							else if ( pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1 )
+							{
+								vec3_t facingFwd, facingRight, facingAngles;
+								int	anim = -1;
+								float dotR, dotF;
+
+								VectorSet(facingAngles, 0, pm->ps->viewangles[YAW], 0);
+
+								AngleVectors( facingAngles, facingFwd, facingRight, NULL );
+								dotR = DotProduct( facingRight, pm->ps->velocity );
+								dotF = DotProduct( facingFwd, pm->ps->velocity );
+
+								if ( fabs(dotR) > fabs(dotF) * 1.5 )
+								{
+									if ( dotR > 150 )
+									{
+										anim = BOTH_FORCEJUMPRIGHT1;
+									}
+									else if ( dotR < -150 )
+									{
+										anim = BOTH_FORCEJUMPLEFT1;
+									}
+								}
+								else
+								{
+									if ( dotF > 150 )
+									{
+										anim = BOTH_FORCEJUMP1;
+									}
+									else if ( dotF < -150 )
+									{
+										anim = BOTH_FORCEJUMPBACK1;
+									}
+								}
+								if ( anim != -1 )
+								{
+									int parts = SETANIM_BOTH;
+									if ( pm->ps->weaponTime )
+									{//FIXME: really only care if we're in a saber attack anim...
+										parts = SETANIM_LEGS;
+									}
+
+									PM_SetAnim( parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+								}
+							}
+						}
+						else
+						{ //jump is already active (the anim has started)
+							if ( pm->ps->legsTimer < 1 )
+							{//not in the middle of a legsAnim
+								int anim = (pm->ps->legsAnim);
+								int newAnim = -1;
+								switch ( anim )
+								{
+								case BOTH_FORCEJUMP1:
+									newAnim = BOTH_FORCELAND1;//BOTH_FORCEINAIR1;
+									break;
+								case BOTH_FORCEJUMPBACK1:
+									newAnim = BOTH_FORCELANDBACK1;//BOTH_FORCEINAIRBACK1;
+									break;
+								case BOTH_FORCEJUMPLEFT1:
+									newAnim = BOTH_FORCELANDLEFT1;//BOTH_FORCEINAIRLEFT1;
+									break;
+								case BOTH_FORCEJUMPRIGHT1:
+									newAnim = BOTH_FORCELANDRIGHT1;//BOTH_FORCEINAIRRIGHT1;
+									break;
+								}
+								if ( newAnim != -1 )
+								{
+									int parts = SETANIM_BOTH;
+									if ( pm->ps->weaponTime )
+									{
+										parts = SETANIM_LEGS;
+									}
+
+									PM_SetAnim( parts, newAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+								}
+							}
+						}
+					}
+
+					//need to scale this down, start with height velocity (based on max force jump height) and scale down to regular jump vel
+					//Lugormod
+					if (pm->ps->fd.forcePowerLevel[FP_LEVITATION] == FORCE_LEVEL_5
+						&& pm->ps->groundEntityNum == ENTITYNUM_NONE) {
+							vec_t velocity = (forceJumpHeight[pm->ps->fd.forcePowerLevel[FP_LEVITATION]]-curHeight)/forceJumpHeight[pm->ps->fd.forcePowerLevel[FP_LEVITATION]]*forceJumpStrength[pm->ps->fd.forcePowerLevel[FP_LEVITATION]];//JUMP_VELOCITY;
+							velocity /= 10;
+							velocity += JUMP_VELOCITY;
+							//Lugormod scale
+							//pm->ps->velocity[2] *= scaleh;
+							velocity *= sqrt(scaleh);
+							//pm->ps->pm_flags |= PMF_JUMP_HELD;
+							if (pm->ps->velocity[2] < velocity) {
+								pm->ps->velocity[2] += pm->ps->gravity * pml.frametime + JUMP_VELOCITY/2;
+							} else {
+								pm->ps->velocity[2] = velocity;
+							}
+					}
+					else
+					{
+						pm->ps->velocity[2] = (forceJumpHeight[pm->ps->fd.forcePowerLevel[FP_LEVITATION]]-curHeight)/forceJumpHeight[pm->ps->fd.forcePowerLevel[FP_LEVITATION]]*forceJumpStrength[pm->ps->fd.forcePowerLevel[FP_LEVITATION]];//JUMP_VELOCITY;
+						pm->ps->velocity[2] /= 10;
+						pm->ps->velocity[2] += JUMP_VELOCITY;
+						//Lugormod scale
+						//pm->ps->velocity[2] *= scaleh;
+						pm->ps->velocity[2] *= sqrt(scaleh);
+					}
+					if (!(pm->ps->pm_flags & PMF_JUMP_HELD)) {
+						BG_ForcePowerDrain( pm->ps, FP_LEVITATION, 5 );
+					}
+
+
+				}
+				else if ( curHeight > forceJumpHeight[0] && curHeight < forceJumpHeight[pm->ps->fd.forcePowerLevel[FP_LEVITATION]] - forceJumpHeight[0] )
+				{//still have some headroom, don't totally stop it
+					if ( pm->ps->velocity[2] > JUMP_VELOCITY )
+					{
+						pm->ps->velocity[2] = JUMP_VELOCITY;
+					}
+				}
+				else
+				{
+					//pm->ps->velocity[2] = 0;
+					//rww - changed for the sake of balance in multiplayer
+
+					if ( pm->ps->velocity[2] > JUMP_VELOCITY )
+					{
+						pm->ps->velocity[2] = JUMP_VELOCITY;
+					}
+				}
+				pm->cmd.upmove = 0;
+				return qfalse;
+			}
+		}
+	}
+
+#endif
+
+	//Not jumping
+	if ( pm->cmd.upmove < 10 && pm->ps->groundEntityNum != ENTITYNUM_NONE) {
+		return qfalse;
+	}
+
+	// must wait for jump to be released
+	if ( pm->ps->pm_flags & PMF_JUMP_HELD )
+	{
+		// clear upmove so cmdscale doesn't lower running speed
+		pm->cmd.upmove = 0;
+		return qfalse;
+	}
+
+	if ( pm->ps->gravity <= 0 )
+	{//in low grav, you push in the dir you're facing as long as there is something behind you to shove off of
+		vec3_t	forward, back;
+		trace_t	trace;
+
+		AngleVectors( pm->ps->viewangles, forward, NULL, NULL );
+		VectorMA( pm->ps->origin, -8, forward, back );
+		pm->trace( &trace, pm->ps->origin, pm->mins, pm->maxs, back, pm->ps->clientNum, pm->tracemask );
+
+		if ( trace.fraction <= 1.0f )
+		{
+			VectorMA( pm->ps->velocity, JUMP_VELOCITY*2, forward, pm->ps->velocity );
+			PM_SetAnim(SETANIM_LEGS,BOTH_FORCEJUMP1,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD|SETANIM_FLAG_RESTART);
+		}//else no surf close enough to push off of
+		pm->cmd.upmove = 0;
+	}
+	else if ( pm->cmd.upmove > 0 && pm->waterlevel < 2 &&
+		pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_0 &&
+		!(pm->ps->pm_flags&PMF_JUMP_HELD) &&
+		(pm->ps->weapon == WP_SABER || pm->ps->weapon == WP_MELEE) &&
+		!PM_IsRocketTrooper() &&
+		!BG_HasYsalamiri(pm->gametype, pm->ps) &&
+		BG_CanUseFPNow(pm->gametype, pm->ps, pm->cmd.serverTime, FP_LEVITATION) )
+	{
+		qboolean allowWallRuns = qtrue;
+		qboolean allowWallFlips = qtrue;
+		qboolean allowFlips = qtrue;
+		qboolean allowWallGrabs = qtrue;
+		if ( pm->ps->weapon == WP_SABER )
+		{
+			saberInfo_t *saber1 = BG_MySaber( pm->ps->clientNum, 0 );
+			saberInfo_t *saber2 = BG_MySaber( pm->ps->clientNum, 1 );
+
+			if ( saber1
+				&& (saber1->saberFlags&SFL_NO_WALL_RUNS) )
+			{
+				allowWallRuns = qfalse;
+			}
+			if ( saber2
+				&& (saber2->saberFlags&SFL_NO_WALL_RUNS) )
+			{
+				allowWallRuns = qfalse;
+			}
+			if ( saber1
+				&& (saber1->saberFlags&SFL_NO_WALL_FLIPS) )
+			{
+				allowWallFlips = qfalse;
+			}
+			if ( saber2
+				&& (saber2->saberFlags&SFL_NO_WALL_FLIPS) )
+			{
+				allowWallFlips = qfalse;
+			}
+			if ( saber1
+				&& (saber1->saberFlags&SFL_NO_FLIPS) )
+			{
+				allowFlips = qfalse;
+			}
+			if ( saber2
+				&& (saber2->saberFlags&SFL_NO_FLIPS) )
+			{
+				allowFlips = qfalse;
+			}
+			if ( saber1
+				&& (saber1->saberFlags&SFL_NO_WALL_GRAB) )
+			{
+				allowWallGrabs = qfalse;
+			}
+			if ( saber2
+				&& (saber2->saberFlags&SFL_NO_WALL_GRAB) )
+			{
+				allowWallGrabs = qfalse;
+			}
+		}
+
+		if ( pm->ps->groundEntityNum != ENTITYNUM_NONE )
+		{//on the ground
+			//check for left-wall and right-wall special jumps
+			int anim = -1;
+			float	vertPush = 0;
+			if ( pm->cmd.rightmove > 0 && pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1 )
+			{//strafing right
+				if ( pm->cmd.forwardmove > 0 )
+				{//wall-run
+					if ( allowWallRuns )
+					{
+						vertPush = forceJumpStrength[FORCE_LEVEL_2]/2.0f;
+						anim = BOTH_WALL_RUN_RIGHT;
+					}
+				}
+				else if ( pm->cmd.forwardmove == 0 )
+				{//wall-flip
+					if ( allowWallFlips )
+					{
+						vertPush = forceJumpStrength[FORCE_LEVEL_2]/2.25f;
+						anim = BOTH_WALL_FLIP_RIGHT;
+					}
+				}
+			}
+			else if ( pm->cmd.rightmove < 0 && pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1 )
+			{//strafing left
+				if ( pm->cmd.forwardmove > 0 )
+				{//wall-run
+					if ( allowWallRuns )
+					{
+						vertPush = forceJumpStrength[FORCE_LEVEL_2]/2.0f;
+						anim = BOTH_WALL_RUN_LEFT;
+					}
+				}
+				else if ( pm->cmd.forwardmove == 0 )
+				{//wall-flip
+					if ( allowWallFlips )
+					{
+						vertPush = forceJumpStrength[FORCE_LEVEL_2]/2.25f;
+						anim = BOTH_WALL_FLIP_LEFT;
+					}
+				}
+			}
+			else if ( pm->cmd.forwardmove < 0 && !(pm->cmd.buttons&BUTTON_ATTACK) )
+			{//backflip
+				if ( allowFlips )
+				{
+					vertPush = JUMP_VELOCITY;
+					anim = BOTH_FLIP_BACK1;//BG_PickAnim( BOTH_FLIP_BACK1, BOTH_FLIP_BACK3 );
+				}
+			}
+
+			vertPush += 128; //give them an extra shove
+
+			if ( anim != -1 )
+			{
+				vec3_t fwd, right, traceto, mins, maxs, fwdAngles;
+				vec3_t	idealNormal={0}, wallNormal={0};
+				trace_t	trace;
+				qboolean doTrace = qfalse;
+				int contents = MASK_SOLID;//MASK_PLAYERSOLID;
+
+				VectorSet(mins, pm->mins[0],pm->mins[1],0);
+				//Lugormod scale here ?
+				VectorSet(maxs, pm->maxs[0],pm->maxs[1],24);// * scaleh);
+				VectorSet(fwdAngles, 0, pm->ps->viewangles[YAW], 0);
+
+				memset(&trace, 0, sizeof(trace)); //to shut the compiler up
+
+				AngleVectors( fwdAngles, fwd, right, NULL );
+
+				//trace-check for a wall, if necc.
+				switch ( anim )
+				{
+				case BOTH_WALL_FLIP_LEFT:
+					//NOTE: purposely falls through to next case!
+				case BOTH_WALL_RUN_LEFT:
+					doTrace = qtrue;
+					VectorMA( pm->ps->origin, -16, right, traceto );
+					break;
+
+				case BOTH_WALL_FLIP_RIGHT:
+					//NOTE: purposely falls through to next case!
+				case BOTH_WALL_RUN_RIGHT:
+					doTrace = qtrue;
+					VectorMA( pm->ps->origin, 16, right, traceto );
+					break;
+
+				case BOTH_WALL_FLIP_BACK1:
+					doTrace = qtrue;
+					VectorMA( pm->ps->origin, 16, fwd, traceto );
+					break;
+				}
+
+				if ( doTrace )
+				{
+					pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, contents );
+					VectorCopy( trace.plane.normal, wallNormal );
+					VectorNormalize( wallNormal );
+					VectorSubtract( pm->ps->origin, traceto, idealNormal );
+					VectorNormalize( idealNormal );
+				}
+
+				if ( !doTrace || (trace.fraction < 1.0f && (trace.entityNum < CLIENT_SLOTS || DotProduct(wallNormal,idealNormal) > 0.7)) )
+				{//there is a wall there.. or hit a client
+					if ( (anim != BOTH_WALL_RUN_LEFT
+						&& anim != BOTH_WALL_RUN_RIGHT
+						&& anim != BOTH_FORCEWALLRUNFLIP_START)
+						|| (wallNormal[2] >= 0.0f&&wallNormal[2]<=0.4f/*MAX_WALL_RUN_Z_NORMAL*/) )
+					{//wall-runs can only run on perfectly flat walls, sorry.
+						int parts;
+						//move me to side
+						if ( anim == BOTH_WALL_FLIP_LEFT )
+						{
+							pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
+							VectorMA( pm->ps->velocity, 150, right, pm->ps->velocity );
+						}
+						else if ( anim == BOTH_WALL_FLIP_RIGHT )
+						{
+							pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
+							VectorMA( pm->ps->velocity, -150, right, pm->ps->velocity );
+						}
+						else if ( anim == BOTH_FLIP_BACK1
+							|| anim == BOTH_FLIP_BACK2
+							|| anim == BOTH_FLIP_BACK3
+							|| anim == BOTH_WALL_FLIP_BACK1 )
+						{
+							pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
+							VectorMA( pm->ps->velocity, -150, fwd, pm->ps->velocity );
+						}
+
+						//Ufo: restoring flipkicks
+						if ( doTrace /*&& anim != BOTH_WALL_RUN_LEFT && anim != BOTH_WALL_RUN_RIGHT*/ )
+						{
+						if (trace.entityNum < CLIENT_SLOTS)
+						{
+						pm->ps->forceKickFlip = trace.entityNum+1; //let the server know that this person gets kicked by this client
+						}
+						}
+
+
+						//up
+						if ( vertPush )
+						{
+							pm->ps->velocity[2] = vertPush;
+							pm->ps->fd.forcePowersActive |= (1 << FP_LEVITATION);
+						}
+						//animate me
+						parts = SETANIM_LEGS;
+						if ( anim == BOTH_BUTTERFLY_LEFT )
+						{
+							parts = SETANIM_BOTH;
+							pm->cmd.buttons&=~BUTTON_ATTACK;
+							pm->ps->saberMove = LS_NONE;
+						}
+						else if ( !pm->ps->weaponTime )
+						{
+							parts = SETANIM_BOTH;
+						}
+						PM_SetAnim( parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+						if ( anim == BOTH_BUTTERFLY_LEFT )
+						{
+							pm->ps->weaponTime = pm->ps->torsoTimer;
+						}
+						PM_SetForceJumpZStart(pm->ps->origin[2]);//so we don't take damage if we land at same height
+						pm->ps->pm_flags |= PMF_JUMP_HELD;
+						pm->cmd.upmove = 0;
+						pm->ps->fd.forceJumpSound = 1;
+					}
+				}
+			}
+		}
+		else
+		{//in the air
+			int legsAnim = pm->ps->legsAnim;
+
+			if ( legsAnim == BOTH_WALL_RUN_LEFT || legsAnim == BOTH_WALL_RUN_RIGHT )
+			{//running on a wall
+				vec3_t right, traceto, mins, maxs, fwdAngles;
+				trace_t	trace;
+				int		anim = -1;
+
+				VectorSet(mins, pm->mins[0], pm->mins[0], 0);
+				//Lugormod scale here ?
+				VectorSet(maxs, pm->maxs[0], pm->maxs[0], 24);// * scaleh);
+				VectorSet(fwdAngles, 0, pm->ps->viewangles[YAW], 0);
+
+				AngleVectors( fwdAngles, NULL, right, NULL );
+
+				if ( legsAnim == BOTH_WALL_RUN_LEFT )
+				{
+					if ( pm->ps->legsTimer > 400 )
+					{//not at the end of the anim
+						float animLen = PM_AnimLength( 0, (animNumber_t)BOTH_WALL_RUN_LEFT );
+						if ( pm->ps->legsTimer < animLen - 400 )
+						{//not at start of anim
+							VectorMA( pm->ps->origin, -16, right, traceto );
+							anim = BOTH_WALL_RUN_LEFT_FLIP;
+						}
+					}
+				}
+				else if ( legsAnim == BOTH_WALL_RUN_RIGHT )
+				{
+					if ( pm->ps->legsTimer > 400 )
+					{//not at the end of the anim
+						float animLen = PM_AnimLength( 0, (animNumber_t)BOTH_WALL_RUN_RIGHT );
+						if ( pm->ps->legsTimer < animLen - 400 )
+						{//not at start of anim
+							VectorMA( pm->ps->origin, 16, right, traceto );
+							anim = BOTH_WALL_RUN_RIGHT_FLIP;
+						}
+					}
+				}
+				if ( anim != -1 )
+				{
+					pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, CONTENTS_SOLID|CONTENTS_BODY );
+					if ( trace.fraction < 1.0f )
+					{//flip off wall
+						int parts = 0;
+
+						if ( anim == BOTH_WALL_RUN_LEFT_FLIP )
+						{
+							pm->ps->velocity[0] *= 0.5f;
+							pm->ps->velocity[1] *= 0.5f;
+							VectorMA( pm->ps->velocity, 150, right, pm->ps->velocity );
+						}
+						else if ( anim == BOTH_WALL_RUN_RIGHT_FLIP )
+						{
+							pm->ps->velocity[0] *= 0.5f;
+							pm->ps->velocity[1] *= 0.5f;
+							VectorMA( pm->ps->velocity, -150, right, pm->ps->velocity );
+						}
+						parts = SETANIM_LEGS;
+						if ( !pm->ps->weaponTime )
+						{
+							parts = SETANIM_BOTH;
+						}
+						PM_SetAnim( parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
+						pm->cmd.upmove = 0;
+					}
+				}
+				if ( pm->cmd.upmove != 0 )
+				{//jump failed, so don't try to do normal jump code, just return
+					return qfalse;
+				}
+			}
+			//NEW JKA
+			else if ( pm->ps->legsAnim == BOTH_FORCEWALLRUNFLIP_START )
+			{
+				vec3_t fwd, traceto, mins, maxs, fwdAngles;
+				trace_t	trace;
+				int		anim = -1;
+				float animLen;
+
+				VectorSet(mins, pm->mins[0], pm->mins[0], 0.0f);
+				//Lugormod scale here ?
+				VectorSet(maxs, pm->maxs[0], pm->maxs[0], 24.0f);// * scaleh);
+				//hmm, did you mean [1] and [1]?
+				VectorSet(fwdAngles, 0, pm->ps->viewangles[YAW], 0.0f);
+				AngleVectors( fwdAngles, fwd, NULL, NULL );
+
+				assert(pm_entSelf); //null pm_entSelf would be a Bad Thing<tm>
+				animLen = BG_AnimLength( pm_entSelf->localAnimIndex, BOTH_FORCEWALLRUNFLIP_START );
+				if ( pm->ps->legsTimer < animLen - 400 )
+				{//not at start of anim
+					VectorMA( pm->ps->origin, 16, fwd, traceto );
+					anim = BOTH_FORCEWALLRUNFLIP_END;
+				}
+				if ( anim != -1 )
+				{
+					pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, CONTENTS_SOLID|CONTENTS_BODY );
+					if ( trace.fraction < 1.0f )
+					{//flip off wall
+						int parts = SETANIM_LEGS;
+
+						pm->ps->velocity[0] *= 0.5f;
+						pm->ps->velocity[1] *= 0.5f;
+						VectorMA( pm->ps->velocity, -300, fwd, pm->ps->velocity );
+						pm->ps->velocity[2] += 200;
+						if ( !pm->ps->weaponTime )
+						{//not attacking, set anim on both
+							parts = SETANIM_BOTH;
+						}
+						PM_SetAnim( parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+						//FIXME: do damage to traceEnt, like above?
+						//pm->ps->pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
+						//ha ha, so silly with your silly jumpy fally flags.
+						pm->cmd.upmove = 0;
+						PM_AddEvent( EV_JUMP );
+					}
+				}
+				if ( pm->cmd.upmove != 0 )
+				{//jump failed, so don't try to do normal jump code, just return
+					return qfalse;
+				}
+			}
+			//Ufo: restoring flipkicks
+			else if ( pm->cmd.forwardmove > 0 //pushing forward
+			&& pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1
+			&& pm->ps->velocity[2] > 200
+			&& PM_GroundDistance() <= 80 //unfortunately we do not have a happy ground timer like SP (this would use up more bandwidth if we wanted prediction workign right), so we'll just use the actual ground distance.
+			&& !BG_InSpecialJump(pm->ps->legsAnim)
+			&& pm->ps->duelInProgress)
+			{//run up wall, flip backwards
+			vec3_t fwd, traceto, mins, maxs, fwdAngles;
+			trace_t	trace;
+			vec3_t	idealNormal;
+
+			VectorSet(mins, pm->mins[0],pm->mins[1],pm->mins[2]);
+			VectorSet(maxs, pm->maxs[0],pm->maxs[1],pm->maxs[2]);
+			VectorSet(fwdAngles, 0, pm->ps->viewangles[YAW], 0);
+
+			AngleVectors( fwdAngles, fwd, NULL, NULL );
+			VectorMA( pm->ps->origin, 32, fwd, traceto );
+
+			pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, MASK_PLAYERSOLID );//FIXME: clip brushes too?
+			VectorSubtract( pm->ps->origin, traceto, idealNormal );
+			VectorNormalize( idealNormal );
+
+			if ( trace.fraction < 1.0f )
+			{//there is a wall there
+			int parts = SETANIM_LEGS;
+
+			pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
+			VectorMA( pm->ps->velocity, -150, fwd, pm->ps->velocity );
+			pm->ps->velocity[2] += 128;
+
+			if ( !pm->ps->weaponTime )
+			{
+			parts = SETANIM_BOTH;
+			}
+			PM_SetAnim( parts, BOTH_WALL_FLIP_BACK1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+
+			pm->ps->legsTimer -= 600; //I force this anim to play to the end to prevent landing on your head and suddenly flipping over.
+			//It is a bit too long at the end though, so I'll just shorten it.
+
+			PM_SetForceJumpZStart(pm->ps->origin[2]);//so we don't take damage if we land at same height
+			pm->cmd.upmove = 0;
+			pm->ps->fd.forceJumpSound = 1;
+			BG_ForcePowerDrain( pm->ps, FP_LEVITATION, 5 );
+
+			if (trace.entityNum < CLIENT_SLOTS)
+			{
+				pm->ps->forceKickFlip = trace.entityNum+1; //let the server know that this person gets kicked by this client
+			}
+			}
+			}
+			//Ufo: *more* or *less* a duplicate... hopefully it can be merged at some point
+			else if (abs(pm->cmd.rightmove) > 0 //left or right flipkicks
+				&& pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1
+				&& pm->ps->velocity[2] > 200
+				&& PM_GroundDistance() <= 80 //unfortunately we do not have a happy ground timer like SP (this would use up more bandwidth if we wanted prediction workign right), so we'll just use the actual ground distance.
+				&& !BG_InSpecialJump(pm->ps->legsAnim)
+				&& pm->ps->duelInProgress)
+			{
+				vec3_t fwd, traceto, mins, maxs, fwdAngles;
+				trace_t	trace;
+				vec3_t	idealNormal;
+
+				VectorSet(mins, pm->mins[0], pm->mins[1], pm->mins[2]);
+				VectorSet(maxs, pm->maxs[0], pm->maxs[1], pm->maxs[2]);
+				VectorSet(fwdAngles, 0, pm->ps->viewangles[YAW], 0);
+
+				AngleVectors(fwdAngles, NULL, fwd, NULL);
+
+				if (pm->cmd.rightmove < 0) {
+					VectorScale(fwd, -1, fwd);
+				}
+				VectorMA(pm->ps->origin, 32, fwd, traceto);
+
+				pm->trace(&trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, MASK_PLAYERSOLID);//FIXME: clip brushes too?
+				VectorSubtract(pm->ps->origin, traceto, idealNormal);
+				VectorNormalize(idealNormal);
+
+				if (trace.fraction < 1.0f)
+				{//there is a wall there
+					int parts = SETANIM_LEGS;
+
+					pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
+					VectorMA(pm->ps->velocity, -150, fwd, pm->ps->velocity);
+					pm->ps->velocity[2] += 128;
+
+					if (!pm->ps->weaponTime)
+					{
+						parts = SETANIM_BOTH;
+					}
+					PM_SetAnim(parts, pm->cmd.rightmove > 0 ? BOTH_WALL_FLIP_RIGHT : BOTH_WALL_FLIP_LEFT, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD);
+
+					pm->ps->legsTimer -= 600; //I force this anim to play to the end to prevent landing on your head and suddenly flipping over.
+					//It is a bit too long at the end though, so I'll just shorten it.
+
+					PM_SetForceJumpZStart(pm->ps->origin[2]);//so we don't take damage if we land at same height
+					pm->cmd.upmove = 0;
+					pm->ps->fd.forceJumpSound = 1;
+					BG_ForcePowerDrain(pm->ps, FP_LEVITATION, 5);
+
+					if (trace.entityNum < CLIENT_SLOTS)
+					{
+						pm->ps->forceKickFlip = trace.entityNum + 1; //let the server know that this person gets kicked by this client
+					}
+				}
+			}
+			else if ( pm->cmd.forwardmove > 0 //pushing forward
+				&& pm->ps->fd.forceRageRecoveryTime < pm->cmd.serverTime	//not in a force Rage recovery period
+				&& pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1
+				&& PM_WalkableGroundDistance() <= 80 //unfortunately we do not have a happy ground timer like SP (this would use up more bandwidth if we wanted prediction workign right), so we'll just use the actual ground distance.
+				&& (pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_INAIR1 ) )//not in a flip or spin or anything
+			{//run up wall, flip backwards
+				if ( allowWallRuns )
+				{
+					//FIXME: have to be moving... make sure it's opposite the wall... or at least forward?
+					int wallWalkAnim = BOTH_WALL_FLIP_BACK1;
+					int parts = SETANIM_LEGS;
+					int contents = MASK_SOLID;//MASK_PLAYERSOLID;//CONTENTS_SOLID;
+					//qboolean kick = qtrue;
+					if ( pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_2 )
+					{
+						wallWalkAnim = BOTH_FORCEWALLRUNFLIP_START;
+						parts = SETANIM_BOTH;
+						//kick = qfalse;
+					}
+					else
+					{
+						if ( !pm->ps->weaponTime )
+						{
+							parts = SETANIM_BOTH;
+						}
+					}
+					//if ( PM_HasAnimation( pm->gent, wallWalkAnim ) )
+					if (1) //sure, we have it! Because I SAID SO.
+					{
+						vec3_t fwd, traceto, mins, maxs, fwdAngles;
+						trace_t	trace;
+						vec3_t	idealNormal;
+						bgEntity_t *traceEnt;
+
+						VectorSet(mins, pm->mins[0], pm->mins[1], 0.0f);
+						//Lugormod scale here ?
+						VectorSet(maxs, pm->maxs[0], pm->maxs[1], 24.0f);// * scaleh);
+						VectorSet(fwdAngles, 0, pm->ps->viewangles[YAW], 0.0f);
+
+						AngleVectors( fwdAngles, fwd, NULL, NULL );
+						VectorMA( pm->ps->origin, 32, fwd, traceto );
+
+						pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, contents );//FIXME: clip brushes too?
+						VectorSubtract( pm->ps->origin, traceto, idealNormal );
+						VectorNormalize( idealNormal );
+						traceEnt = PM_BGEntForNum(trace.entityNum);
+
+						if ( trace.fraction < 1.0f
+							&&((trace.entityNum<ENTITYNUM_WORLD&&traceEnt&&traceEnt->s.solid!=SOLID_BMODEL)||DotProduct(trace.plane.normal,idealNormal)>0.7) )
+						{//there is a wall there
+							pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
+							if ( wallWalkAnim == BOTH_FORCEWALLRUNFLIP_START )
+							{
+								pm->ps->velocity[2] = forceJumpStrength[FORCE_LEVEL_3]/2.0f;
+							}
+							else
+							{
+								VectorMA( pm->ps->velocity, -150, fwd, pm->ps->velocity );
+								pm->ps->velocity[2] += 150.0f;
+							}
+							//animate me
+							PM_SetAnim( parts, wallWalkAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+							//						pm->ps->pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
+							//again with the flags!
+							//G_SoundOnEnt( pm->gent, CHAN_BODY, "sound/weapons/force/jump.wav" );
+							//yucky!
+							PM_SetForceJumpZStart(pm->ps->origin[2]);//so we don't take damage if we land at same height
+							pm->cmd.upmove = 0;
+							pm->ps->fd.forceJumpSound = 1;
+							BG_ForcePowerDrain( pm->ps, FP_LEVITATION, 5 );
+
+							//kick if jumping off an ent
+							/*if ( kick && traceEnt && (traceEnt->s.eType == ET_PLAYER || traceEnt->s.eType == ET_NPC) )
+							{ //kick that thang!
+							pm->ps->forceKickFlip = traceEnt->s.number+1;
+							}*/
+
+							pm->cmd.rightmove = pm->cmd.forwardmove= 0;
+						}
+					}
+				}
+			}
+			else if ( (!BG_InSpecialJump( legsAnim )//not in a special jump anim
+				||BG_InReboundJump( legsAnim )//we're already in a rebound
+				||BG_InBackFlip( legsAnim ) )//a backflip (needed so you can jump off a wall behind you)
+				//&& pm->ps->velocity[2] <= 0
+				&& pm->ps->velocity[2] > -1200 //not falling down very fast
+				&& !(pm->ps->pm_flags&PMF_JUMP_HELD)//have to have released jump since last press
+				&& (pm->cmd.forwardmove||pm->cmd.rightmove)//pushing in a direction
+				//&& pm->ps->forceRageRecoveryTime < pm->cmd.serverTime	//not in a force Rage recovery period
+				&& pm->ps->fd.forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_2//level 3 jump or better
+				//&& WP_ForcePowerAvailable( pm->gent, FP_LEVITATION, 10 )//have enough force power to do another one
+				&& BG_CanUseFPNow(pm->gametype, pm->ps, pm->cmd.serverTime, FP_LEVITATION)
+				&& (pm->ps->origin[2]-pm->ps->fd.forceJumpZStart) < (forceJumpHeightMax[FORCE_LEVEL_3]-(BG_ForceWallJumpStrength()/2.0f)) //can fit at least one more wall jump in (yes, using "magic numbers"... for now)
+				//&& (pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_INAIR1 ) )//not in a flip or spin or anything
+				)
+			{//see if we're pushing at a wall and jump off it if so
+				if ( allowWallGrabs )
+				{
+					//FIXME: make sure we have enough force power
+					//FIXME: check  to see if we can go any higher
+					//FIXME: limit to a certain number of these in a row?
+					//FIXME: maybe don't require a ucmd direction, just check all 4?
+					//FIXME: should stick to the wall for a second, then push off...
+					vec3_t checkDir, traceto, mins, maxs, fwdAngles;
+					trace_t	trace;
+					vec3_t	idealNormal;
+					int		anim = -1;
+
+					VectorSet(mins, pm->mins[0], pm->mins[1], 0.0f);
+					//Lugormod scale here ?
+					VectorSet(maxs, pm->maxs[0], pm->maxs[1], 24.0f);// * scaleh);
+					VectorSet(fwdAngles, 0, pm->ps->viewangles[YAW], 0.0f);
+
+					if ( pm->cmd.rightmove )
+					{
+						if ( pm->cmd.rightmove > 0 )
+						{
+							anim = BOTH_FORCEWALLREBOUND_RIGHT;
+							AngleVectors( fwdAngles, NULL, checkDir, NULL );
+						}
+						else if ( pm->cmd.rightmove < 0 )
+						{
+							anim = BOTH_FORCEWALLREBOUND_LEFT;
+							AngleVectors( fwdAngles, NULL, checkDir, NULL );
+							VectorScale( checkDir, -1, checkDir );
+						}
+					}
+					else if ( pm->cmd.forwardmove > 0 )
+					{
+						anim = BOTH_FORCEWALLREBOUND_FORWARD;
+						AngleVectors( fwdAngles, checkDir, NULL, NULL );
+					}
+					else if ( pm->cmd.forwardmove < 0 )
+					{
+						anim = BOTH_FORCEWALLREBOUND_BACK;
+						AngleVectors( fwdAngles, checkDir, NULL, NULL );
+						VectorScale( checkDir, -1, checkDir );
+					}
+					if ( anim != -1 )
+					{//trace in the dir we're pushing in and see if there's a vertical wall there
+						bgEntity_t *traceEnt;
+
+						VectorMA( pm->ps->origin, 8, checkDir, traceto );
+						pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, CONTENTS_SOLID );//FIXME: clip brushes too?
+						VectorSubtract( pm->ps->origin, traceto, idealNormal );
+						VectorNormalize( idealNormal );
+						traceEnt = PM_BGEntForNum(trace.entityNum);
+						if ( trace.fraction < 1.0f
+							&&fabs(trace.plane.normal[2]) <= 0.2f/*MAX_WALL_GRAB_SLOPE*/
+							&&((trace.entityNum<ENTITYNUM_WORLD&&traceEnt&&traceEnt->s.solid!=SOLID_BMODEL)||DotProduct(trace.plane.normal,idealNormal)>0.7) )
+						{//there is a wall there
+							float dot = DotProduct( pm->ps->velocity, trace.plane.normal );
+							if ( dot < 1.0f )
+							{//can't be heading *away* from the wall!
+								//grab it!
+								PM_GrabWallForJump( anim );
+							}
+						}
+					}
+				}
+			}
+			else
+			{
+				//FIXME: if in a butterfly, kick people away?
+			}
+			//END NEW JKA
+		}
+	}
+
+	/*
+	if ( pm->cmd.upmove > 0
+	&& (pm->ps->weapon == WP_SABER || pm->ps->weapon == WP_MELEE)
+	&& !PM_IsRocketTrooper()
+	&& (pm->ps->weaponTime > 0||pm->cmd.buttons&BUTTON_ATTACK) )
+	{//okay, we just jumped and we're in an attack
+	if ( !BG_InRoll( pm->ps, pm->ps->legsAnim )
+	&& !PM_InKnockDown( pm->ps )
+	&& !BG_InDeathAnim(pm->ps->legsAnim)
+	&& !BG_FlippingAnim( pm->ps->legsAnim )
+	&& !PM_SpinningAnim( pm->ps->legsAnim )
+	&& !BG_SaberInSpecialAttack( pm->ps->torsoAnim )
+	&& ( BG_SaberInAttack( pm->ps->saberMove ) ) )
+	{//not in an anim we shouldn't interrupt
+	//see if it's not too late to start a special jump-attack
+	float animLength = PM_AnimLength( 0, (animNumber_t)pm->ps->torsoAnim );
+	if ( animLength - pm->ps->torsoTimer < 500 )
+	{//just started the saberMove
+	//check for special-case jump attacks
+	if ( pm->ps->fd.saberAnimLevel == FORCE_LEVEL_2 )
+	{//using medium attacks
+	if (PM_GroundDistance() < 32 &&
+	!BG_InSpecialJump(pm->ps->legsAnim))
+	{ //FLIP AND DOWNWARD ATTACK
+	//trace_t tr;
+
+	//if (PM_SomeoneInFront(&tr))
+	{
+	PM_SetSaberMove(PM_SaberFlipOverAttackMove());
+	pml.groundPlane = qfalse;
+	pml.walking = qfalse;
+	pm->ps->pm_flags |= PMF_JUMP_HELD;
+	pm->ps->groundEntityNum = ENTITYNUM_NONE;
+	VectorClear(pml.groundTrace.plane.normal);
+
+	pm->ps->weaponTime = pm->ps->torsoTimer;
+	}
+	}
+	}
+	else if ( pm->ps->fd.saberAnimLevel == FORCE_LEVEL_3 )
+	{//using strong attacks
+	if ( pm->cmd.forwardmove > 0 && //going forward
+	(pm->cmd.buttons & BUTTON_ATTACK) && //must be holding attack still
+	PM_GroundDistance() < 32 &&
+	!BG_InSpecialJump(pm->ps->legsAnim))
+	{//strong attack: jump-hack
+	PM_SetSaberMove( PM_SaberJumpAttackMove() );
+	pml.groundPlane = qfalse;
+	pml.walking = qfalse;
+	pm->ps->pm_flags |= PMF_JUMP_HELD;
+	pm->ps->groundEntityNum = ENTITYNUM_NONE;
+	VectorClear(pml.groundTrace.plane.normal);
+
+	pm->ps->weaponTime = pm->ps->torsoTimer;
+	}
+	}
+	}
+	}
+	}
+	*/
+	if ( pm->ps->groundEntityNum == ENTITYNUM_NONE )
+	{
+		if (pm->cmd.upmove > 0 &&
+			pm->ps->fd.forcePowerLevel[FP_LEVITATION]
+		== FORCE_LEVEL_5)
+		{ //Lugormod Jump in air
+
+			if (!(pm->ps->pm_flags & PMF_JUMP_HELD)) {
+				if ( pm->ps->fd.forcePower < 5 )
+				{
+					return qfalse;
+				}
+				pm->ps->fd.forcePower -= 5;
+				pm->ps->pm_flags |= PMF_JUMP_HELD;
+				pm->ps->fd.forcePowersActive |= (1 << FP_LEVITATION);
+			}
+
+			//Set the animations
+			if ( pm->ps->gravity > 0 && !BG_InSpecialJump( pm->ps->legsAnim ) )
+			{
+				PM_JumpForDir();
+			}
+			//PM_SetForceJumpZStart(pm->ps->origin[2]);//so we don't take damage if we land at same height
+
+			return qtrue;
+		}
+
+		return qfalse;
+	}
+	if ( pm->cmd.upmove > 0 )
+	{//no special jumps
+		pm->ps->velocity[2] = JUMP_VELOCITY;
+	}
+
+	//Jumping
+	pml.groundPlane = qfalse;
+	pml.walking = qfalse;
+	pm->ps->pm_flags |= PMF_JUMP_HELD;
+	pm->ps->groundEntityNum = ENTITYNUM_NONE;
+	PM_SetForceJumpZStart(pm->ps->origin[2]);
+
+	PM_AddEvent( EV_JUMP );
+
+	//Set the animations
+	if ( pm->ps->gravity > 0 && !BG_InSpecialJump( pm->ps->legsAnim ) )
+	{
+		PM_JumpForDir();
+	}
+
+	return qtrue;
+}
+#endif
+
 /*
 =============
 PM_CheckJump
@@ -2485,6 +3630,10 @@ static qboolean PM_CheckJump( void )
 	bgEntity_t	*kickedEnt;//JAPRO - Serverside - Allow npcs to be flipkicked
 	int moveStyle;
 
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD)
+		return PM_CheckJumpLugormod();
+#endif
 //JAPRO - Serverside - Set up client to check for lastkicktime flood protect - Start
 #ifdef _GAME
     gclient_t *client = NULL;
@@ -2514,6 +3663,11 @@ static qboolean PM_CheckJump( void )
 		pm->ps->forceHandExtend == HANDEXTEND_PRETHROWN ||
 		pm->ps->forceHandExtend == HANDEXTEND_POSTTHROWN)
 	{
+		return qfalse;
+	}
+
+	if (pm->ps->pm_type == PM_GRAPPLING)
+	{ //there's no actual jumping while we grapple
 		return qfalse;
 	}
 
@@ -4174,6 +5328,17 @@ static void PM_AirMove( void ) {
 	{//no air-control
 		VectorClear( wishvel );
 	}
+#ifdef _CGAME
+	else if (cgs.serverMod == SVMOD_LMD && pm->ps->pm_type == PM_GRAPPLING)
+	{ //Lugormod gives half air control on the rope
+		for ( i = 0 ; i < 2 ; i++ )
+		{
+			wishvel[i] = pml.forward[i]*fmove + pml.right[i]*smove;
+		}
+		wishvel[2] = 0;
+		VectorScale(wishvel, 0.5f, wishvel);
+	}
+#endif
 	else if (pm->ps->pm_type == PM_JETPACK)
 	{ //reduced air control while not jetting
 		for ( i = 0 ; i < 2 ; i++ )
@@ -4182,7 +5347,11 @@ static void PM_AirMove( void ) {
 		}
 		wishvel[2] = 0;
 
-		if (pm->cmd.upmove <= 0)
+		if (PM_LugormodAdminJetpack())
+		{
+			VectorScale(wishvel, 5.0f, wishvel);
+		}
+		else if (pm->cmd.upmove <= 0)
 		{
             VectorScale(wishvel, 0.8f, wishvel);
 		}
@@ -4238,6 +5407,15 @@ static void PM_AirMove( void ) {
 			accelerate *= 0.5f;
 		}
 	}
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD && (pm->ps->fd.forcePowersActive & (1 << FP_GRIP)))
+	{//Lugormod slows you down in the air while you grip
+		pm->ps->velocity[0] *= 0.99f;
+		pm->ps->velocity[1] *= 0.99f;
+		wishspeed = pm->ps->speed;
+	}
+#endif
+
 	// not on ground, so little effect on velocity
 	if (moveStyle == MV_QW)
 		PM_AirAccelerate(wishdir, wishspeed, 0.7f);//pm_qw_airaccel
@@ -5120,7 +6298,9 @@ static int PM_TryRoll( void )
 #ifdef _GAME
 	if ((pm->ps->weapon != WP_SABER && pm->ps->weapon != WP_MELEE && (!(g_tweakWeapons.integer & WT_ALLOW_GUNROLL) || pm->ps->stats[STAT_RACEMODE]) && (pm->ps->weapon != WP_STUN_BATON || !pm->ps->stats[STAT_RACEMODE])) ||
 #else
-	if ((pm->ps->weapon != WP_SABER && pm->ps->weapon != WP_MELEE && (!(cgs.jcinfo & JAPRO_CINFO_GUNROLL) || pm->ps->stats[STAT_RACEMODE]) && (pm->ps->weapon != WP_STUN_BATON || !pm->ps->stats[STAT_RACEMODE])) ||
+	if ((pm->ps->weapon != WP_SABER && pm->ps->weapon != WP_MELEE &&
+		(cgs.serverMod != SVMOD_LMD || pm->ps->weapon != WP_STUN_BATON) && //Lugormod rolls with the stun baton too
+		(!(cgs.jcinfo & JAPRO_CINFO_GUNROLL) || pm->ps->stats[STAT_RACEMODE]) && (pm->ps->weapon != WP_STUN_BATON || !pm->ps->stats[STAT_RACEMODE])) ||
 #endif
 		PM_IsRocketTrooper() ||
 		BG_HasYsalamiri(pm->gametype, pm->ps) ||
@@ -5271,6 +6451,12 @@ static void PM_CrashLand( void ) {
 
 	delta = vel + t * acc;
 	delta = delta*delta * 0.0001;
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD)
+	{//Lugormod lands big players softer
+		delta /= sqrt(scaleh);
+	}
+#endif
 
 #if _SPPHYSICS
 	if (pm->ps->fd.forceJumpZStart && ((int)pm->ps->origin[2] >= (int)pm->ps->fd.forceJumpZStart) && moveStyle == MV_SP) {
@@ -5284,7 +6470,11 @@ static void PM_CrashLand( void ) {
 	PM_CrashLandEffect();
 #endif
 	// ducking while falling doubles damage
-	if ( pm->ps->pm_flags & PMF_DUCKED ) {
+	if ((pm->ps->pm_flags & PMF_DUCKED)
+#ifdef _CGAME
+		&& cgs.serverMod != SVMOD_LMD //Lugormod dropped this
+#endif
+		) {
 		delta *= 2;
 	}
 
@@ -6270,6 +7460,140 @@ static void PM_CheckDuck (void)
 	}
 }
 
+#ifdef _CGAME
+//Lugormod sets the bounds from last frame's duck state before it finds the ground and ducks,
+//widens them with the model scale and crouches you while you meditate, kneel or lay back
+static void PM_LugormodSetBounds( void )
+{
+	if ( pm->ps->m_iVehicleNum > 0 && pm->ps->m_iVehicleNum < ENTITYNUM_NONE )
+	{//riding a vehicle or are a vehicle
+		if ( pm->ps->clientNum < CLIENT_SLOTS && pm_entVeh && pm_entVeh->m_pVehicle &&
+			(pm_entVeh->m_pVehicle->m_pVehicleInfo->type == VH_SPEEDER ||
+			 pm_entVeh->m_pVehicle->m_pVehicleInfo->type == VH_ANIMAL) )
+		{
+			trace_t solidTr;
+
+			VectorSet( pm->mins, -16 * scaleh, -16 * scaleh, MINS_Z );
+			VectorSet( pm->maxs, 16 * scaleh, 16 * scaleh, pm->ps->standheight );
+			pm->ps->viewheight = DEFAULT_VIEWHEIGHT;
+
+			pm->trace( &solidTr, pm->ps->origin, pm->mins, pm->maxs, pm->ps->origin, pm->ps->m_iVehicleNum, pm->tracemask );
+			if ( solidTr.startsolid || solidTr.allsolid || solidTr.fraction != 1.0f )
+			{ //whoops, can't fit here. Down to 0!
+				VectorClear( pm->mins );
+				VectorClear( pm->maxs );
+			}
+		}
+		return;
+	}
+
+	if ( pm->ps->clientNum < CLIENT_SLOTS )
+	{
+		pm->mins[0] = pm->mins[1] = -15 * scaleh;
+		pm->maxs[0] = pm->maxs[1] = 15 * scaleh;
+	}
+
+	if ( !PM_CheckDualForwardJumpDuck() )
+	{
+		PM_CheckFixMins();
+
+		if ( !pm->mins[2] )
+		{
+			pm->mins[2] = MINS_Z;
+		}
+	}
+
+	if ( pm->ps->pm_type == PM_DEAD && pm->ps->clientNum < CLIENT_SLOTS )
+	{
+		pm->maxs[2] = -8 * scaleh;
+		pm->ps->viewheight = DEAD_VIEWHEIGHT;
+	}
+	else if ( pm->ps->pm_flags & PMF_DUCKED )
+	{
+		pm->maxs[2] = pm->ps->crouchheight;
+		pm->ps->viewheight = CROUCH_VIEWHEIGHT;
+	}
+	else if ( (pm->ps->pm_flags & PMF_ROLLING)
+		|| (pm->ps->legsTimer && (pm->ps->legsAnim == BOTH_MEDITATE || pm->ps->legsAnim == BOTH_CROUCH3 || pm->ps->legsAnim == BOTH_SIT6)) )
+	{
+		pm->maxs[2] = pm->ps->crouchheight;
+		pm->ps->viewheight = DEFAULT_VIEWHEIGHT;
+	}
+	else
+	{
+		pm->maxs[2] = pm->ps->standheight;
+		pm->ps->viewheight = DEFAULT_VIEWHEIGHT;
+	}
+}
+
+//Lugormod stands up only if a linear trace of the lower half of the box reaches stand height, which catches bevels
+static qboolean PM_LugormodCanStand( void )
+{
+	trace_t trace;
+	vec3_t maxs, end;
+
+	VectorCopy( pm->ps->origin, end );
+	end[2] += pm->ps->standheight;
+	VectorCopy( pm->maxs, maxs );
+	maxs[2] = 0;
+	pm->trace( &trace, pm->ps->origin, pm->mins, maxs, end, pm->ps->clientNum, pm->tracemask );
+
+	return (qboolean)(!trace.allsolid && trace.fraction >= 1.0f);
+}
+
+//returns qtrue when the bounds need setting again
+static qboolean PM_LugormodCheckDuck( void )
+{
+	if ( pm->ps->m_iVehicleNum > 0 && pm->ps->m_iVehicleNum < ENTITYNUM_NONE )
+	{//no ducking or rolling when on a vehicle
+		pm->ps->pm_flags &= ~(PMF_DUCKED|PMF_ROLLING);
+		return qtrue;
+	}
+
+	if ( pm->ps->pm_type == PM_DEAD && pm->ps->clientNum < MAX_CLIENTS )
+	{
+		return qfalse;
+	}
+
+	if ( BG_InRoll( pm->ps, pm->ps->legsAnim ) && !BG_KickingAnim( pm->ps->legsAnim ) )
+	{
+		pm->ps->pm_flags &= ~PMF_DUCKED;
+		pm->ps->pm_flags |= PMF_ROLLING;
+		return qtrue;
+	}
+
+	if ( pm->ps->pm_flags & PMF_ROLLING )
+	{//done rolling, ducking if there's no room to stand
+		if ( PM_LugormodCanStand() )
+		{
+			pm->ps->pm_flags &= ~PMF_ROLLING;
+		}
+		else
+		{
+			pm->ps->pm_flags |= PMF_DUCKED;
+		}
+		return qtrue;
+	}
+
+	if ( pm->cmd.upmove < 0 ||
+		pm->ps->forceHandExtend == HANDEXTEND_KNOCKDOWN ||
+		pm->ps->forceHandExtend == HANDEXTEND_PRETHROWN ||
+		pm->ps->forceHandExtend == HANDEXTEND_POSTTHROWN )
+	{
+		pm->ps->pm_flags |= PMF_DUCKED;
+		return qtrue;
+	}
+
+	if ( (pm->ps->pm_flags & PMF_DUCKED) && PM_LugormodCanStand() )
+	{
+		pm->ps->pm_flags &= ~PMF_DUCKED;
+		return qtrue;
+	}
+
+	return qfalse;
+}
+#endif
+
 
 
 //===================================================================
@@ -7094,6 +8418,15 @@ static void PM_Footsteps( void ) {
 
 		{
 			int fixRoll = GetFixRoll(pm->ps);
+#ifdef _CGAME
+			if (cgs.serverMod == SVMOD_LMD)
+			{//Lugormod keeps base's roll out of the soulcal attack, and needs more speed to roll the bigger you are
+				if (((PM_RunningAnim(pm->ps->legsAnim) && VectorLengthSquared(pm->ps->velocity) >= 40000 * scaleh) || PM_CanRollFromSoulCal(pm->ps))
+					&& !BG_InRoll(pm->ps, pm->ps->legsAnim))
+					rolled = PM_TryRoll();
+			}
+			else
+#endif
 			if (((fixRoll > 1 && (PM_RunningAnim(pm->ps->legsAnim) || PM_CanRollFromSoulCal(pm->ps))) ||
 				((fixRoll == 1) && (PM_RunningAnim(pm->ps->legsAnim) && VectorLengthSquared(pm->ps->velocity)>=30000)) ||
 				(PM_RunningAnim(pm->ps->legsAnim) && VectorLengthSquared(pm->ps->velocity)>=40000)))
@@ -7934,7 +9267,7 @@ void PM_RocketLock( float lockDist, qboolean vehicleLock )
 		AngleVectors(pm->ps->viewangles, ang, NULL, NULL);
 
 		VectorCopy( pm->ps->origin, muzzlePoint );
-		VectorCopy(WP_MuzzlePoint[WP_ROCKET_LAUNCHER], muzzleOffPoint);
+		VectorScale(WP_MuzzlePoint[WP_ROCKET_LAUNCHER], PM_LugormodScale(), muzzleOffPoint);
 
 		VectorMA(muzzlePoint, muzzleOffPoint[0], forward, muzzlePoint);
 		VectorMA(muzzlePoint, muzzleOffPoint[1], right, muzzlePoint);
@@ -9732,6 +11065,12 @@ if (pm->ps->duelInProgress)
 	if (pm->cmd.buttons & BUTTON_ALT_ATTACK)
 	{
 		amount = weaponData[pm->ps->weapon].altEnergyPerShot;
+#ifdef _CGAME
+		if (cgs.serverMod == SVMOD_LMD && pm->ps->weapon == WP_DEMP2)
+		{//Lugormod's alt DEMP2 costs more
+			amount = 25;
+		}
+#endif
 #ifdef _GAME
 		if (pm->ps->stats[STAT_RACEMODE]) {
 			if (pm->ps->stats[STAT_MOVEMENTSTYLE] == MV_COOP_JKA)
@@ -10689,6 +12028,15 @@ void BG_AdjustClientSpeed(playerState_t *ps, usercmd_t *cmd, int svTime)
 		case FORCE_LEVEL_3:
 			ps->speed *= 0.45f;
 			break;
+#ifdef _CGAME
+		case SS_DESANN:
+		case SS_TAVION:
+			if (cgs.serverMod == SVMOD_LMD)
+			{//Lugormod slows these like medium
+				ps->speed *= 0.60f;
+			}
+			break;
+#endif
 		default:
 			break;
 		}
@@ -11936,7 +13284,7 @@ static QINLINE void PM_CmdForSaberMoves(usercmd_t *ucmd)
 					if ( pm->ps->groundEntityNum >= CLIENT_SLOTS )
 					{
 						//jump!
-						pm->ps->velocity[2] = 250;//400;
+						pm->ps->velocity[2] = 250 * PM_LugormodScale();//400;
 						pm->ps->fd.forceJumpZStart = pm->ps->origin[2];//so we don't take damage if we land at same height
 						//pm->ps->pm_flags |= PMF_JUMPING;
 						//FIXME: NPCs yell?
@@ -11998,11 +13346,11 @@ static QINLINE void PM_CmdForSaberMoves(usercmd_t *ucmd)
 					//jump!
 					if (pm->ps->legsAnim == BOTH_BUTTERFLY_LEFT)
 					{
-						pm->ps->velocity[2] = 350;
+						pm->ps->velocity[2] = 350 * PM_LugormodScale();
 					}
 					else
 					{
-						pm->ps->velocity[2] = 250;
+						pm->ps->velocity[2] = 250 * PM_LugormodScale();
 					}
 					pm->ps->fd.forceJumpZStart = pm->ps->origin[2];//so we don't take damage if we land at same height
 					//pm->ps->pm_flags |= PMF_JUMPING;//|PMF_SLOW_MO_FALL;
@@ -12058,7 +13406,7 @@ static QINLINE void PM_CmdForSaberMoves(usercmd_t *ucmd)
 					VectorScale( backDir, 100, pm->ps->velocity );
 
 					//jump!
-					pm->ps->velocity[2] = 300;
+					pm->ps->velocity[2] = 300 * PM_LugormodScale();
 					pm->ps->fd.forceJumpZStart = pm->ps->origin[2]; //so we don't take damage if we land at same height
 					//pm->ps->pm_flags |= PMF_JUMPING;//|PMF_SLOW_MO_FALL;
 
@@ -12439,6 +13787,18 @@ void PM_VehFaceHyperspacePoint(bgEntity_t *veh)
 
 #endif //VEH_CONTROL_SCHEME_4
 
+//Lugormod sizes vehicles by their model scale
+static float BG_LugormodVehicleScale( const Vehicle_t *veh )
+{
+#ifdef _CGAME
+	if ( cgs.serverMod == SVMOD_LMD && veh->m_pParentEntity && veh->m_pParentEntity->s.iModelScale )
+	{
+		return veh->m_pParentEntity->s.iModelScale / 100.0f;
+	}
+#endif
+	return 1.0f;
+}
+
 void BG_VehicleAdjustBBoxForOrientation( Vehicle_t *veh, vec3_t origin, vec3_t mins, vec3_t maxs,
 										int clientNum, int tracemask,
 										void (*localTrace)(trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask))
@@ -12457,31 +13817,34 @@ void BG_VehicleAdjustBBoxForOrientation( Vehicle_t *veh, vec3_t origin, vec3_t m
 	{//only those types of vehicles have dynamic bboxes, the rest just use a static bbox
 		VectorSet( maxs, veh->m_pVehicleInfo->width/2.0f, veh->m_pVehicleInfo->width/2.0f, veh->m_pVehicleInfo->height+DEFAULT_MINS_2 );
 		VectorSet( mins, veh->m_pVehicleInfo->width/-2.0f, veh->m_pVehicleInfo->width/-2.0f, DEFAULT_MINS_2 );
+		VectorScale( maxs, BG_LugormodVehicleScale( veh ), maxs );
+		VectorScale( mins, BG_LugormodVehicleScale( veh ), mins );
 		return;
 	}
 	else
 	{
+		const float	scale = BG_LugormodVehicleScale( veh );
 		matrix3_t	axis;
 		vec3_t		point[8], newMins, newMaxs;
 		int			curAxis = 0, i;
 		trace_t		trace;
 
 		AnglesToAxis( veh->m_vOrientation, axis );
-		VectorMA( origin, veh->m_pVehicleInfo->length/2.0f, axis[0], point[0] );
-		VectorMA( origin, -veh->m_pVehicleInfo->length/2.0f, axis[0], point[1] );
+		VectorMA( origin, scale*veh->m_pVehicleInfo->length/2.0f, axis[0], point[0] );
+		VectorMA( origin, -scale*veh->m_pVehicleInfo->length/2.0f, axis[0], point[1] );
 		//extrapolate each side up and down
-		VectorMA( point[0], veh->m_pVehicleInfo->height/2.0f, axis[2], point[0] );
-		VectorMA( point[0], -veh->m_pVehicleInfo->height, axis[2], point[2] );
-		VectorMA( point[1], veh->m_pVehicleInfo->height/2.0f, axis[2], point[1] );
-		VectorMA( point[1], -veh->m_pVehicleInfo->height, axis[2], point[3] );
+		VectorMA( point[0], scale*veh->m_pVehicleInfo->height/2.0f, axis[2], point[0] );
+		VectorMA( point[0], -scale*veh->m_pVehicleInfo->height, axis[2], point[2] );
+		VectorMA( point[1], scale*veh->m_pVehicleInfo->height/2.0f, axis[2], point[1] );
+		VectorMA( point[1], -scale*veh->m_pVehicleInfo->height, axis[2], point[3] );
 
-		VectorMA( origin, veh->m_pVehicleInfo->width/2.0f, axis[1], point[4] );
-		VectorMA( origin, -veh->m_pVehicleInfo->width/2.0f, axis[1], point[5] );
+		VectorMA( origin, scale*veh->m_pVehicleInfo->width/2.0f, axis[1], point[4] );
+		VectorMA( origin, -scale*veh->m_pVehicleInfo->width/2.0f, axis[1], point[5] );
 		//extrapolate each side up and down
-		VectorMA( point[4], veh->m_pVehicleInfo->height/2.0f, axis[2], point[4] );
-		VectorMA( point[4], -veh->m_pVehicleInfo->height, axis[2], point[6] );
-		VectorMA( point[5], veh->m_pVehicleInfo->height/2.0f, axis[2], point[5] );
-		VectorMA( point[5], -veh->m_pVehicleInfo->height, axis[2], point[7] );
+		VectorMA( point[4], scale*veh->m_pVehicleInfo->height/2.0f, axis[2], point[4] );
+		VectorMA( point[4], -scale*veh->m_pVehicleInfo->height, axis[2], point[6] );
+		VectorMA( point[5], scale*veh->m_pVehicleInfo->height/2.0f, axis[2], point[5] );
+		VectorMA( point[5], -scale*veh->m_pVehicleInfo->height, axis[2], point[7] );
 		/*
 		VectorMA( origin, veh->m_pVehicleInfo->height/2.0f, axis[2], point[4] );
 		VectorMA( origin, -veh->m_pVehicleInfo->height/2.0f, axis[2], point[5] );
@@ -12574,7 +13937,7 @@ void PM_MoveForKata(usercmd_t *ucmd)
 			if ( pm->ps->groundEntityNum != ENTITYNUM_NONE )
 			{//still on ground?
 				//jump!
-				pm->ps->velocity[2] = 250;
+				pm->ps->velocity[2] = 250 * PM_LugormodScale();
 				pm->ps->fd.forceJumpZStart = pm->ps->origin[2];//so we don't take damage if we land at same height
 			//	pm->ps->pm_flags |= PMF_JUMPING;//|PMF_SLOW_MO_FALL;
 				//FIXME: NPCs yell?
@@ -12625,6 +13988,177 @@ static QINLINE float bg_roundfloat(float n)
 	return (n < 0.0f) ? ceilf(n - 0.5f) : floorf(n + 0.5f);
 }
 
+#ifdef _CGAME
+//Lugormod's emotes hold you still while they play, and attack, force or jump plays their end anim
+typedef struct lmdEmote_s {
+	int		startAnim;
+	int		endAnim; //-1 if it just plays out
+	int		parts;
+} lmdEmote_t;
+
+static const lmdEmote_t lmdEmotes[] = {
+	{ BOTH_FORCEHEAL_START,		BOTH_FORCEHEAL_STOP,	SETANIM_BOTH },		//think
+	{ BOTH_CROUCH3,				BOTH_UNCROUCH3,			SETANIM_BOTH },		//kneel
+	{ BOTH_STAND4,				BOTH_STAND4TO2,			SETANIM_BOTH },		//standatease
+	{ TORSO_SURRENDER_START,	TORSO_SURRENDER_STOP,	SETANIM_TORSO },	//surrender
+	{ BOTH_SIT6,				BOTH_SIT2,				SETANIM_BOTH },		//layback
+	{ BOTH_ROSH_PAIN,			BOTH_ROSH_HEAL,			SETANIM_BOTH },		//hurt
+	{ TORSO_HANDSIGNAL1,		-1,						SETANIM_BOTH },
+	{ TORSO_HANDSIGNAL2,		-1,						SETANIM_BOTH },
+	{ TORSO_HANDSIGNAL3,		-1,						SETANIM_BOTH },
+	{ TORSO_HANDSIGNAL4,		-1,						SETANIM_BOTH },
+	{ BOTH_TOSS1,				-1,						SETANIM_BOTH },		//tossleft
+	{ BOTH_TOSS2,				-1,						SETANIM_BOTH },		//tossright
+	{ BOTH_STAND1_TALK1,		-1,						SETANIM_BOTH },
+	{ BOTH_STAND1_TALK2,		-1,						SETANIM_BOTH },
+	{ BOTH_STAND1_TALK3,		-1,						SETANIM_BOTH },
+	{ BOTH_HEADNOD,				-1,						SETANIM_BOTH },		//yes
+	{ BOTH_HEADSHAKE,			-1,						SETANIM_BOTH },		//no
+	{ BOTH_FORCE_ABSORB,		-1,						SETANIM_BOTH },		//levitate
+	{ BOTH_FORCE_PROTECT_FAST,	-1,						SETANIM_BOTH },		//receive
+	{ BOTH_COME_ON1,			-1,						SETANIM_BOTH },		//comeon
+	{ BOTH_ALORA_TAUNT,			-1,						SETANIM_BOTH },		//alorataunt
+	{ BOTH_COWER1,				-1,						SETANIM_BOTH },		//cower
+	{ BOTH_SONICPAIN_HOLD,		-1,						SETANIM_BOTH },		//nolisten
+};
+
+static const lmdEmote_t *PM_LugormodEmote( int anim )
+{
+	size_t i;
+
+	for ( i = 0; i < ARRAY_LEN( lmdEmotes ); i++ )
+	{
+		if ( lmdEmotes[i].startAnim == anim )
+		{
+			return &lmdEmotes[i];
+		}
+	}
+	return NULL;
+}
+
+static qboolean PM_LugormodEmoteEnding( int anim )
+{
+	size_t i;
+
+	for ( i = 0; i < ARRAY_LEN( lmdEmotes ); i++ )
+	{
+		if ( lmdEmotes[i].endAnim == anim )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void PM_LugormodHoldStill( qboolean *stiffenedUp )
+{
+	*stiffenedUp = qtrue;
+	pm->cmd.rightmove = 0;
+	pm->cmd.upmove = 0;
+	pm->cmd.forwardmove = 0;
+	pm->cmd.buttons = 0;
+}
+
+//Lugormod's emotes, hugs and the Force Rage wind up
+static void PM_LugormodEmoteMove( qboolean *stiffenedUp )
+{
+	const lmdEmote_t *emote;
+
+	if ( PM_LugormodEmoteEnding( pm->ps->torsoAnim ) || PM_LugormodEmoteEnding( pm->ps->legsAnim ) )
+	{
+		PM_LugormodHoldStill( stiffenedUp );
+	}
+	else if ( (emote = PM_LugormodEmote( pm->ps->torsoAnim )) != NULL || (emote = PM_LugormodEmote( pm->ps->legsAnim )) != NULL )
+	{
+		if ( emote->endAnim != -1
+			&& ((pm->cmd.buttons & (BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCEPOWER|BUTTON_FORCEGRIP|BUTTON_FORCE_LIGHTNING|BUTTON_FORCE_DRAIN)) || pm->cmd.upmove) )
+		{
+			PM_SetAnim( emote->parts, emote->endAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+		}
+		else
+		{
+			if ( emote->endAnim != -1 )
+			{//hold it until it's ended
+				if ( (emote->parts & SETANIM_LEGS) && pm->ps->legsTimer < 200 )
+				{
+					pm->ps->legsTimer = 200;
+				}
+				if ( (emote->parts & SETANIM_TORSO) && pm->ps->torsoTimer < 200 )
+				{
+					pm->ps->torsoTimer = 200;
+				}
+			}
+			if ( (emote->parts & SETANIM_LEGS) && pm->ps->legsTimer > 0 )
+			{
+				PM_LugormodHoldStill( stiffenedUp );
+			}
+		}
+	}
+
+	if ( pm->ps->legsAnim == BOTH_FORCE_RAGE && pm->ps->legsTimer > 0 )
+	{
+		PM_SetPMViewAngle( pm->ps, pm->ps->viewangles, &pm->cmd );
+		PM_LugormodHoldStill( stiffenedUp );
+	}
+
+	if ( pm->ps->legsAnim == BOTH_HUGGER1 || pm->ps->legsAnim == BOTH_HUGGEE1 )
+	{
+		if ( pm->ps->legsTimer < 100 )
+		{//let go
+			PM_SetAnim( SETANIM_BOTH, (pm->ps->legsAnim == BOTH_HUGGER1) ? BOTH_HUGGERSTOP1 : BOTH_HUGGEESTOP1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+			pm->ps->legsTimer += 200;
+		}
+		else
+		{
+			PM_ContinueLegsAnim( pm->ps->legsAnim );
+			PM_SetPMViewAngle( pm->ps, pm->ps->viewangles, &pm->cmd );
+			PM_LugormodHoldStill( stiffenedUp );
+		}
+	}
+	else if ( (pm->ps->legsAnim == BOTH_HUGGERSTOP1 || pm->ps->legsAnim == BOTH_HUGGEESTOP1) && pm->ps->legsTimer < 200 )
+	{//step back out of the hug
+		vec3_t dir;
+
+		AngleVectors( pm->ps->viewangles, dir, NULL, NULL );
+		dir[2] = 0;
+		VectorNormalize( dir );
+		pm->ps->origin[0] -= dir[0] * 15;
+		pm->ps->origin[1] -= dir[1] * 15;
+		pm->ps->legsTimer = 0;
+	}
+}
+
+//Lugormod pulls you back toward the hook as you swing away from it, and you climb the rope with jump and
+//let it out with crouch. The server keeps the hook point to itself, so cgame traces our own shot for it.
+static void PM_LugormodGrappleMove( void )
+{
+	if ( pm->ps == &cg.predictedPlayerState && cg.lmdHookSet )
+	{
+		vec3_t dir;
+		float vel;
+
+		VectorSubtract( cg.lmdHookPoint, pm->ps->origin, dir );
+		VectorNormalize( dir );
+		vel = DotProduct( dir, pm->ps->velocity );
+		if ( vel <= 0 )
+		{
+			float offset = 5.0f;
+
+			if ( pm->cmd.upmove < 0 && Distance( pm->ps->origin, cg.lmdHookPoint ) < 2048 )
+			{
+				offset = -450.0f;
+			}
+			VectorMA( pm->ps->velocity, offset - vel, dir, pm->ps->velocity );
+		}
+		if ( pm->cmd.upmove > 0 && VectorLength( pm->ps->velocity ) < 175 )
+		{//no faster than walking, so it can't help bunnyhops
+			VectorMA( pm->ps->velocity, (pm->ps->gravity + 500) * pml.frametime, dir, pm->ps->velocity );
+		}
+	}
+	pm->cmd.upmove = 0;
+}
+#endif
+
 void PmoveSingle (pmove_t *pmove) {
 	qboolean stiffenedUp = qfalse;
 	float gDist = 0;
@@ -12632,6 +14166,11 @@ void PmoveSingle (pmove_t *pmove) {
 	int savedGravity = 0;
 
 	pm = pmove;
+	scaleh = 1.0f;
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD && pm->ps->iModelScale > 0)
+		scaleh = pm->ps->iModelScale / 100.0f;
+#endif
 
 #ifdef _CGAME
 	if (cgs.serverMod != SVMOD_JAPLUS || pm->ps->weapon != WP_MELEE) {
@@ -12804,6 +14343,12 @@ void PmoveSingle (pmove_t *pmove) {
 				&& pm->ps->torsoAnim == BOTH_MEDITATE )
 			{
 				PM_SetAnim( SETANIM_BOTH, BOTH_MEDITATE_END, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+#ifdef _CGAME
+				if (cgs.serverMod == SVMOD_LMD)
+				{//Lugormod gets up from meditating ducked
+					pm->ps->pm_flags |= PMF_DUCKED;
+				}
+#endif
 			}
 			else
 			{
@@ -12837,6 +14382,10 @@ void PmoveSingle (pmove_t *pmove) {
 				if (cgs.serverMod >= SVMOD_JAPLUS)
 				{
 				}
+				else if (cgs.serverMod == SVMOD_LMD)
+				{//Lugormod lets you turn, but takes the buttons
+					pm->cmd.buttons = 0;
+				}
 				else
 				{
 					PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
@@ -12857,7 +14406,8 @@ void PmoveSingle (pmove_t *pmove) {
 				else
 				{
 					stiffenedUp = qtrue;
-					PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
+					if (cgs.serverMod != SVMOD_LMD) //Lugormod lets you turn during taunts
+						PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
 					/*pm->cmd.rightmove = 0;
 					pm->cmd.upmove = 0;
 					pm->cmd.forwardmove = 0;*/
@@ -12872,6 +14422,13 @@ void PmoveSingle (pmove_t *pmove) {
 		&& pm->ps->legsTimer > 0 )
 	{
 		stiffenedUp = qtrue;
+#ifdef _CGAME
+		if (cgs.serverMod == SVMOD_LMD)
+		{//Lugormod lets you turn, but takes the buttons
+			pm->cmd.buttons = 0;
+		}
+		else
+#endif
 		PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
         pm->cmd.rightmove = 0;
 		pm->cmd.upmove = 0;
@@ -12989,6 +14546,13 @@ void PmoveSingle (pmove_t *pmove) {
 					break;
 			}
 		}
+	}
+#endif
+
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD)
+	{
+		PM_LugormodEmoteMove(&stiffenedUp);
 	}
 #endif
 
@@ -13237,6 +14801,14 @@ void PmoveSingle (pmove_t *pmove) {
 	}
 #endif
 
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD && (pm->ps->legsAnim == BOTH_HUGGER1 || pm->ps->legsAnim == BOTH_HUGGEE1))
+	{//Lugormod levels your view while hugging
+		pm->ps->viewangles[PITCH] = 0;
+		PM_SetPMViewAngle(pm->ps, pm->ps->viewangles, &pm->cmd);
+	}
+#endif
+
 	PM_SetSpecialMoveValues();
 
 	// update the viewangles
@@ -13256,7 +14828,11 @@ void PmoveSingle (pmove_t *pmove) {
 		pm->ps->pm_flags &= ~PMF_BACKWARDS_RUN;
 	}
 
-	if ( pm->ps->pm_type >= PM_DEAD ) {
+	if ( pm->ps->pm_type >= PM_DEAD
+#ifdef _CGAME
+		&& (cgs.serverMod != SVMOD_LMD || pm->ps->pm_type != PM_GRAPPLING) //Lugormod still steers on the rope
+#endif
+		) {
 		pm->cmd.forwardmove = 0;
 		pm->cmd.rightmove = 0;
 		pm->cmd.upmove = 0;
@@ -13280,6 +14856,11 @@ void PmoveSingle (pmove_t *pmove) {
 	}
 
 	if ( pm->ps->pm_type == PM_SPECTATOR ) {
+#ifdef _CGAME
+		if (cgs.serverMod == SVMOD_LMD)
+			PM_LugormodSetBounds();
+		else
+#endif
 		PM_CheckDuck ();
 		if (!pm->noSpecMove)
 		{
@@ -13324,6 +14905,26 @@ void PmoveSingle (pmove_t *pmove) {
 	pml.previous_waterlevel = pmove->waterlevel;
 
 	// set mins, maxs, and viewheight
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD)
+	{//Lugormod finds the ground before ducking, then pulls on the grapple rope
+		PM_LugormodSetBounds();
+		PM_GroundTrace();
+		if ( pm_flying == FLY_HOVER )
+		{//never stick to the ground
+			PM_HoverTrace();
+		}
+		if ( PM_LugormodCheckDuck() )
+		{
+			PM_LugormodSetBounds();
+		}
+		if ( pm->ps->pm_type == PM_GRAPPLING )
+		{
+			PM_LugormodGrappleMove();
+		}
+	}
+	else
+#endif
 	PM_CheckDuck ();
 
 #ifdef _GAME
@@ -13421,7 +15022,7 @@ void PmoveSingle (pmove_t *pmove) {
 			pm->ps->velocity[1] += Q_irand(-100, 100);
 		}
 
-		if (pm->cmd.upmove > 0 && pm->ps->velocity[2] < 256)
+		if (pm->cmd.upmove > 0 && (pm->ps->velocity[2] < 256 || PM_LugormodAdminJetpack()))
 		{ //cap upward velocity off at 256. Seems reasonable.
 			float addIn = 12.0f;
 
@@ -13444,7 +15045,7 @@ void PmoveSingle (pmove_t *pmove) {
 */
 			if (pm->ps->velocity[2] > 0)
 			{
-				addIn = 12.0f - (gDist / 64.0f);
+				addIn = PM_LugormodAdminJetpack() ? 18.0f - (gDist / 256.0f) : 12.0f - (gDist / 64.0f);
 			}
 
 			if (addIn > 0.0f)
@@ -13567,10 +15168,15 @@ void PmoveSingle (pmove_t *pmove) {
 	}
 
 	// set groundentity
-	PM_GroundTrace();
-	if ( pm_flying == FLY_HOVER )
-	{//never stick to the ground
-		PM_HoverTrace();
+#ifdef _CGAME
+	if (cgs.serverMod != SVMOD_LMD) //Lugormod did this before ducking
+#endif
+	{
+		PM_GroundTrace();
+		if ( pm_flying == FLY_HOVER )
+		{//never stick to the ground
+			PM_HoverTrace();
+		}
 	}
 
 	if ( pm->ps->groundEntityNum != ENTITYNUM_NONE )
@@ -14053,6 +15659,12 @@ void Pmove (pmove_t *pmove) {
 		pmove->cmd.serverTime = pmove->ps->commandTime + msec;
 
 		PmoveSingle( pmove );
+#ifdef _CGAME
+		if (cgs.serverMod == SVMOD_LMD && pmove->ps->pm_type != PM_DEAD)
+		{//Lugormod scales the view height too
+			pmove->ps->viewheight = (int)(pmove->ps->viewheight * scaleh);
+		}
+#endif
 
 		if ( pmove->ps->pm_flags & PMF_JUMP_HELD ) {
 			pmove->cmd.upmove = 20;

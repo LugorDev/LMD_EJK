@@ -232,6 +232,7 @@ qhandle_t CG_CosmeticModel(cosmeticItem_t *item);
 typedef enum //server mod enum
 {
 	SVMOD_BASEJKA,
+	SVMOD_LMD,
 	SVMOD_BASEENHANCED,
 	SVMOD_OJKALT,
 	SVMOD_JAPLUS,
@@ -1156,6 +1157,13 @@ typedef struct cg_s {
 
 	// prediction state
 	qboolean	hyperspace;				// true if prediction has hit a trigger_teleport
+
+	//Lugormod keeps our grapple hook point to itself, so we trace our own shots for it
+	qboolean			lmdHookSet;
+	vec3_t				lmdHookPoint;
+	qboolean			lmdHookShot;		//our last valid hook shot, taken up if the server hooks us without us expecting it
+	vec3_t				lmdHookShotPoint;
+	int					lmdHookShotTime;	//commandTime of that shot
 	playerState_t	predictedPlayerState;
 	playerState_t	predictedVehicleState;
 
@@ -2630,6 +2638,7 @@ void CG_RegisterWeapon( int weaponNum);
 void CG_RegisterItemVisuals( int itemNum );
 
 void CG_FireWeapon( centity_t *cent, qboolean alt_fire );
+void CG_LugormodUpdateHook( void );
 void CG_MissileHitWall(int weapon, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType, qboolean alt_fire, int charge);
 void CG_MissileHitPlayer( int weapon, vec3_t origin, vec3_t dir, int entityNum, qboolean alt_fire);
 

@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // not necessarily every single rendered frame
 
 #include "cg_local.h"
+#include "cg_lugormod.h"
 
 static void CG_CheckClientCheckpoints(void);
 static void CG_AddStrafeTrails(void);
@@ -191,7 +192,7 @@ void CG_SetInitialSnapshot( snapshot_t *snap ) {
 		strftime( timeBuf, sizeof( timeBuf ), "%Y-%m-%d_%H-%M-%S", gmtime( &rawtime ) );
 		Q_strncpyz( mapname, cgs.mapname + 5, sizeof( mapname ) );
 		COM_StripExtension( mapname, mapname, sizeof( mapname ) );
-		Com_sprintf( buf, sizeof( buf ), "%s_%s_%s_%s", timeBuf, gametypeStringShort[cgs.gametype], mapname, cgs.clientinfo[cg.clientNum].name );
+		Com_sprintf( buf, sizeof( buf ), "%s_%s_%s_%s", timeBuf, BG_GetGametypeStringShort(cgs.gametype), mapname, cgs.clientinfo[cg.clientNum].name );
 		Q_strstrip( buf, "\n\r;:?*<>|\"\\/ ", NULL );
 		Q_CleanStr( buf );
 		cg.recording = qtrue;
@@ -409,6 +410,7 @@ static snapshot_t *CG_ReadNextSnapshot( void ) {
 
 		// if it succeeded, return
 		if ( r ) {
+			CG_DecodeLugormodSnapshot(cgs.serverMod, &dest->ps);
 			if (cg.snap && dest) {
 				snapshotDelta = dest->serverTime - cg.snap->serverTime;
 				commandTimeDelta = dest->ps.commandTime - cg.snap->ps.commandTime;

@@ -15322,6 +15322,13 @@ stillDoSaber:
 			legs.shaderRGBA[2] = 0;
 		}
 
+		if (cgs.serverMod == SVMOD_LMD && (cent->currentState.eFlags2 & EF2_LMD_CANSEE))
+		{//stash carrier
+			legs.shaderRGBA[0] = 100;
+			legs.shaderRGBA[1] = 255;
+			legs.shaderRGBA[2] = 100;
+		}
+
 /*		if (cg.snap->ps.fd.forcePowerLevel[FP_SEE] <= FORCE_LEVEL_1)
 		{
 			legs.renderfx |= RF_MINLIGHT;
@@ -15338,7 +15345,8 @@ stillDoSaber:
 
 		legs.renderfx &= ~RF_RGB_TINT;
 		legs.renderfx &= ~RF_FORCE_ENT_ALPHA;
-		legs.customShader = cgs.media.sightShell;
+		legs.customShader = (cgs.serverMod == SVMOD_LMD && (cent->currentState.eFlags2 & EF2_LMD_CANSEE))
+			? cgs.media.forceSightBubble : cgs.media.sightShell;
 
 		trap->R_AddRefEntityToScene( &legs );
 	}
