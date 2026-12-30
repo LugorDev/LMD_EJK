@@ -749,6 +749,7 @@ void CG_OwnerDraw(float x, float y, float w, float h, float text_x, float text_y
 
 void CG_MouseEvent(int x, int y) {
 	int n;
+	if (CG_BrushBrowserMouse(x, y)) return;
 
 	/*
 	if ( (cg.predictedPlayerState.pm_type == PM_NORMAL || cg.predictedPlayerState.pm_type == PM_JETPACK || cg.predictedPlayerState.pm_type == PM_FLOAT || cg.predictedPlayerState.pm_type == PM_SPECTATOR) && cg.showScores == qfalse) {
@@ -824,6 +825,7 @@ type 0 - no event handling
 
 */
 void CG_EventHandling(int type) {
+	CG_BrushBrowserClose();
 	if ( type == CGAME_EVENT_NONE && cgs.eventHandling == CGAME_EVENT_DIALOGUE && CG_DialogueIsActive() ) {
 		CG_DialogueCancel();
 	}
@@ -841,6 +843,7 @@ void CG_EventHandling(int type) {
 
 
 void CG_KeyEvent(int key, qboolean down) {
+	if (CG_BrushBrowserKey(key, down)) return;
 	
 	if (!down) {
 		return;

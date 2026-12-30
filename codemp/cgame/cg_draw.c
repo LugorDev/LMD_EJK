@@ -12284,6 +12284,7 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 	{
 		cgProfileMark_t profile = CG_ProfileBegin();
 		CG_Draw2D();
+		CG_BrushBrowserDraw();
 		CG_ProfileEnd(CGP_HUD,profile);
 	}
 

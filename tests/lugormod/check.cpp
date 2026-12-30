@@ -1,5 +1,6 @@
 #include "cgame/cg_local.h"
 #include "cgame/cg_lugormod.h"
+#include "cgame/cg_lmd_saber.h"
 #include <cstdio>
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\\n", __LINE__, #x); return 1; } } while (0)
@@ -12,7 +13,48 @@ static_assert(MAX_MODELS == 512, "model configstring layout must stay compatible
 
 int main()
 {
+	saberInfo_t saber = {};
+	lmdSaberSize_t base = {};
+	saber.numBlades = 2;
+	saber.blade[0].lengthMax = 32;
+	saber.blade[0].length = 16;
+	saber.blade[0].radius = 3;
+	saber.blade[1].lengthMax = 20;
+	saber.blade[1].radius = 2;
+	CG_LmdScaleSaber(&base, &saber, 150);
+	CHECK(saber.blade[0].lengthMax == 48 && saber.blade[0].length == 24);
+	CHECK(saber.blade[0].radius == 4.5f && saber.blade[1].radius == 3);
+	CG_LmdScaleSaber(&base, &saber, 50);
+	CHECK(saber.blade[1].lengthMax == 10 && saber.blade[1].length == 0);
+	CG_LmdScaleSaber(&base, &saber, 0);
+	CHECK(saber.blade[0].lengthMax == 32 && saber.blade[0].radius == 3);
+	saber.blade[0].lengthMax = 44;
+	CG_LmdRememberSaber(&base, &saber);
+	CG_LmdScaleSaber(&base, &saber, 150);
+	CHECK(saber.blade[0].lengthMax == 66);
 	playerState_t ps = {};
+	entityState_t es = {};
+	es.eType = ET_PLAYER;
+	es.weapon = WP_MELEE;
+	ps.stats[STAT_LMD_PROFESSION] = 3;
+	CHECK(CG_LmdMeleeHolster(&es, &ps));
+	es.weapon = WP_SABER;
+	es.saberHolstered = 2;
+	CHECK(!CG_LmdMeleeHolster(&es, &ps));
+	es.weapon = WP_BLASTER;
+	CHECK(!CG_LmdMeleeHolster(&es, &ps));
+	es.weapon = WP_MELEE;
+	ps.stats[STAT_LMD_PROFESSION] = 4;
+	CHECK(!CG_LmdMeleeHolster(&es, &ps));
+	es.number = 1;
+	CHECK(!CG_LmdMeleeHolster(&es, &ps));
+	es.userInt3 = 1;
+	CHECK(CG_LmdMeleeHolster(&es, &ps));
+	es.eFlags = EF_DEAD;
+	CHECK(!CG_LmdMeleeHolster(&es, &ps));
+	es.eFlags = 0;
+	es.saberInFlight = qtrue;
+	CHECK(!CG_LmdMeleeHolster(&es, &ps));
 	ps.stats[9] = 3;
 	ps.stats[10] = 40;
 	ps.stats[11] = 1 << FP_LEVITATION;

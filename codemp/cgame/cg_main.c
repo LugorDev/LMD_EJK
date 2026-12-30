@@ -3606,6 +3606,7 @@ Called before every level change or subsystem restart
 */
 void CG_Shutdown( void )
 {
+	CG_BrushBrowserClose();
 	CG_RuntimeProfileShutdown();
 	trap->Cvar_Set("cl_destructionSelected", "0");
 	// Userinfo is handled by the engine even when game commands are flood

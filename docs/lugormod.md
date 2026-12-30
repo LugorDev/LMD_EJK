@@ -39,3 +39,37 @@ visibility area as a fixed spawn on an isolated test server. Connect with
 the paired binaries, then repeat with a pre-extension cgame. Expect 512 and
 256 respectively. Check movement, scaled models, Force Sight and the HUD
 with a logged-in character as a separate gameplay test.
+
+## Browse func_static models
+
+Use `/funcs` while connected to Lugormod. Type part of a map name, then click a map or press Enter. The browser lists local BSP files. Use `/funcs t2_rogue 38` to open a model directly.
+
+- Scroll or click Prev and Next to cycle. Page Up and Page Down jump 12 entries.
+- The initial view scales the model to fit. Left and right arrows rotate it in 15-degree steps.
+- Click Grab or press Enter to see the full-size model. Move the mouse to position it. Up and down change distance. The wheel still cycles models.
+- In Grab mode, left-click or press Enter to submit a real placement. Right-click goes back one screen. Escape cancels.
+
+The numbers cover inline models, including ones originally used for doors or triggers. The browser skips models with no preview geometry. The *number is the original BSP model ID. The counter tracks visible models only. Direct jumps to hidden IDs advance to the next visible model and wrap at the end. Lighting and curved surfaces are approximate. Complex previews are capped at 8192 triangles.
+
+Browsing is local. Placement uses the existing server command `place func_static * origin,...,bspmodel,...,model,*N,angles,...`. You need builder permission, the matching map on the server and a server build with bspmodel support. The server's BSP limits still apply to actual placements. Use your normal save workflow.
+
+## Force user weapon switching
+
+TaystJK #226 and #230 preserve the Lugormod weapon mask in prediction.
+On a test server with g_jediVmerc 1, join as a Force user with saber and melee.
+Scroll down from saber, wait for the swap, then scroll up. Verify Melee and
+Lightsaber in the HUD and that both stay selected after the server responds.
+A server granting only a saber still controls the inventory.
+
+Lugormod saber dimensions are scaled per blade from parsed data before
+blade extension and lighting. The standalone tests cover size changes,
+resetting scale, a partially extended blade and switching sabers.
+
+## Holstered sabers on Lugormod
+
+With `cg_lmdHolsteredSabers 1` (default), Jedi and Sith display their
+hilts when melee is equipped. Switching off an equipped saber leaves
+the hilt in hand. Set the cvar to 0 to disable the display. The existing
+cp_pluginDisable bit 29 disables all holsters. Bit 9 moves a staff to the hip.
+The local player uses the profession stat. Other players require a server
+that sends the Jedi/Sith melee flag in entityState.userInt3.

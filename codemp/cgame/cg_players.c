@@ -23,6 +23,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_players.c -- handle the media and animation for player entities
 #include "cg_local.h"
+#include "cg_lmd_saber.h"
+
+static lmdSaberSize_t lmdSaberSizes[MAX_CLIENT_SLOTS][MAX_SABERS];
 #include "cg_runtime_profile.h"
 #include "game/bg_anim_events.h"
 #include "ghoul2/G2.h"
@@ -2578,6 +2581,7 @@ void CG_NewClientInfo( int clientNum, qboolean entitiesInitialized ) {
 	{
 		Q_strncpyz( newInfo.saberName, v, MAX_QPATH );
 		WP_SetSaber(clientNum, newInfo.saber, 0, newInfo.saberName);
+		CG_LmdRememberSaber(&lmdSaberSizes[clientNum][0], &newInfo.saber[0]);
 		saberUpdate[0] = qtrue;
 	}
 	else
@@ -2598,6 +2602,7 @@ void CG_NewClientInfo( int clientNum, qboolean entitiesInitialized ) {
 	{
 		Q_strncpyz( newInfo.saber2Name, v, MAX_QPATH );
 		WP_SetSaber(clientNum, newInfo.saber, 1, newInfo.saber2Name);
+		CG_LmdRememberSaber(&lmdSaberSizes[clientNum][1], &newInfo.saber[1]);
 		saberUpdate[1] = qtrue;
 	}
 	else
@@ -6877,6 +6882,10 @@ static void CG_RGBForSaberColor(saber_colors_t color, vec3_t rgb, int cnum, int 
 
 static float CG_SaberModelScale( const centity_t *cent )
 {
+	// Lugormod blades are already scaled before extension and lighting.
+	if (cgs.serverMod == SVMOD_LMD)
+		return 1.0f;
+
 	if ( !cent || cent->currentState.eType == ET_NPC )
 	{
 		return 1.0f;
@@ -8309,7 +8318,11 @@ void CG_AddSaberBlade( centity_t *cent, centity_t *scent, refEntity_t *saber, in
 
 	VectorMA( org_, saberLen, axis_[0], end );
 
-	VectorMA( end, saberScale, axis_[0], end );
+	// This offset is model space, independent of the parsed blade length.
+	if (cgs.serverMod == SVMOD_LMD && cent->currentState.eType != ET_NPC && cent->modelScale[0] > 0)
+		VectorMA( end, cent->modelScale[0], axis_[0], end );
+	else
+		VectorMA( end, saberScale, axis_[0], end );
 
 	if (cent->currentState.eType == ET_NPC)
 	{
@@ -11395,6 +11408,8 @@ qboolean CG_StaffSwapHoldGeneralSound( vec3_t origin, sfxHandle_t sound )
 //which is the quickest way to see whether the JA+ swap animation is arriving and what it is numbered
 static staffSwapPhase_t CG_StaffSwapPhase( centity_t *cent, clientInfo_t *ci )
 {
+	if (cgs.serverMod == SVMOD_LMD)
+		return STAFFSWAP_NONE; // Lugormod does not use JA+ reach animations.
 	const char			*why = "";
 	float				frac = 0.0f;
 	staffSwapPhase_t	phase = CG_StaffSwapPhaseReal( cent, ci, &why, &frac );
@@ -11451,11 +11466,13 @@ static qboolean CG_HolsteredSaberVisible( centity_t *cent, clientInfo_t *ci, sta
 	if ( !cent->ghoul2 )
 		return qfalse;
 
-	if (cgs.serverMod != SVMOD_JAPLUS)
+	if (cgs.serverMod == SVMOD_LMD) {
+		if (!cg_lmdHolsteredSabers.integer || !ci->saber[0].model[0] ||
+			!CG_LmdMeleeHolster(&cent->currentState, &cg.snap->ps))
+			return qfalse;
+	} else if (cgs.serverMod != SVMOD_JAPLUS || (cent->currentState.eFlags & 0x1000)) {
 		return qfalse;
-
-	if (cent->currentState.eFlags & 0x1000)
-		return qfalse;
+	}
 
 	//mid-swap the animation decides where the hilt is, otherwise it is on him whenever he is
 	//holding something else
@@ -11556,7 +11573,9 @@ void CG_DrawHolsteredSaber( centity_t *cent, int time, qhandle_t *gameModels, cl
 
 	if ( newBolt != -1 )
 	{
-		VectorScale(holsterPos, cent->modelScale[0], holsterPos);
+		// A zero modelScale is Ghoul2's default-size sentinel.
+		const float hiltScale = cent->modelScale[0] > 0 ? cent->modelScale[0] : 1.0f;
+		VectorScale(holsterPos, hiltScale, holsterPos);
 		vec3_t boltAxis0, boltAxis1, boltAxis2;
 		matrix3_t angAxis, tempAxis;
 
@@ -11637,15 +11656,8 @@ void CG_DrawHolsteredSaber( centity_t *cent, int time, qhandle_t *gameModels, cl
     		VectorCopy(boltOrg, re.lightingOrigin);
     		re.renderfx = parent.renderfx | RF_NOSHADOW;
     		re.customShader = parent.customShader;
-    		if (cent->currentState.iModelScale)
-    		{ //if the server says we have a custom scale then set it now.
-    			re.modelScale[0] = re.modelScale[1] = re.modelScale[2] = cent->currentState.iModelScale/100.0f;
-    		}
-    		else
-    		{
-    			VectorCopy(cent->modelScale, re.modelScale);
-    		}
-    		VectorScale(re.axis[0], re.modelScale[0], re.axis[0]);
+			VectorSet(re.modelScale, hiltScale, hiltScale, hiltScale);
+			VectorScale(re.axis[0], re.modelScale[0], re.axis[0]);
     		VectorScale(re.axis[1], re.modelScale[1], re.axis[1]);
     		VectorScale(re.axis[2], re.modelScale[2], re.axis[2]);
     		trap->R_AddRefEntityToScene(&re);
@@ -11659,15 +11671,8 @@ void CG_DrawHolsteredSaber( centity_t *cent, int time, qhandle_t *gameModels, cl
     		VectorCopy(boltOrg2, re2.lightingOrigin);
     		re2.renderfx = parent.renderfx | RF_NOSHADOW;
     		re2.customShader = parent.customShader;
-    		if (cent->currentState.iModelScale)
-    		{ //if the server says we have a custom scale then set it now.
-    			re2.modelScale[0] = re2.modelScale[1] = re2.modelScale[2] = cent->currentState.iModelScale/100.0f;
-    		}
-    		else
-    		{
-    			VectorCopy(cent->modelScale, re2.modelScale);
-    		}
-    		VectorScale(re2.axis[0], re2.modelScale[0], re2.axis[0]);
+			VectorSet(re2.modelScale, hiltScale, hiltScale, hiltScale);
+			VectorScale(re2.axis[0], re2.modelScale[0], re2.axis[0]);
     		VectorScale(re2.axis[1], re2.modelScale[1], re2.axis[1]);
     		VectorScale(re2.axis[2], re2.modelScale[2], re2.axis[2]);
     		trap->R_AddRefEntityToScene(&re2);
@@ -12031,6 +12036,12 @@ static void CG_PlayerInternal( centity_t *cent, cgProfileScope_t *profile ) {
 	// not have valid clientinfo
 	if ( !ci->infoValid ) {
 		return;
+	}
+
+	if (cgs.serverMod == SVMOD_LMD && cent->currentState.eType != ET_NPC &&
+		cent->currentState.number == clientNum) {
+		for (int slot = 0; slot < MAX_SABERS; ++slot)
+			CG_LmdScaleSaber(&lmdSaberSizes[clientNum][slot], &ci->saber[slot], cent->currentState.iModelScale);
 	}
 
 	// Add the player to the radar if on the same team and its a team game

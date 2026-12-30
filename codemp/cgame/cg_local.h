@@ -2408,6 +2408,12 @@ int CG_LastAttacker( void );
 int CG_LastWhisperer( void );
 void CG_LoadMenus(const char *menuFile);
 void CG_LogPrintf(fileHandle_t fileHandle, const char *fmt, ...); //chatlog
+void CG_BrushBrowser_f(void);
+void CG_BrushBrowserClose(void);
+qboolean CG_BrushBrowserKey(int key, qboolean down);
+qboolean CG_BrushBrowserMouse(int x, int y);
+void CG_BrushBrowserScene(void);
+void CG_BrushBrowserDraw(void);
 void CG_KeyEvent(int key, qboolean down);
 void CG_MouseEvent(int x, int y);
 void CG_EventHandling(int type);

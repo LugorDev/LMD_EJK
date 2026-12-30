@@ -1677,21 +1677,17 @@ static	void R_LoadFogs( lump_t *l, lump_t *brushesLump, lump_t *sidesLump, world
 	count = l->filelen / sizeof(*fogs);
 
 	// create fog strucutres for them
-	worldData.numfogs = count + 1;
-	worldData.fogs = (fog_t *)Hunk_Alloc ( worldData.numfogs*sizeof(*out), h_low);
+	// Slot zero means no fog. A sub-BSP also needs a separate slot
+	// for the parent world's global fog, even with no local fogs.
+	const bool inheritFog = index && tr.world && tr.world->globalFog >= 0;
+	worldData.numfogs = count + 1 + (inheritFog ? 1 : 0);
+	worldData.fogs = (fog_t *)Hunk_Alloc(worldData.numfogs * sizeof(*out), h_low);
 	worldData.globalFog = -1;
 	out = worldData.fogs + 1;
 
-	// Copy the global fog from the main world into the bsp instance
-	if(index)
-	{
-		if(tr.world && (tr.world->globalFog != -1))
-		{
-			// Use the nightvision fog slot
-			worldData.fogs[worldData.numfogs] = tr.world->fogs[tr.world->globalFog];
-			worldData.globalFog = worldData.numfogs;
-			worldData.numfogs++;
-		}
+	if (inheritFog) {
+		worldData.globalFog = count + 1;
+		worldData.fogs[worldData.globalFog] = tr.world->fogs[tr.world->globalFog];
 	}
 
 	if ( !count ) {
