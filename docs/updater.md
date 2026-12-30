@@ -52,7 +52,8 @@ and `windows-x86_64`:
 The release job builds the player archives and uses
 [make_update_package.py](../scripts/update/make_update_package.py) and
 [publish-update-files.sh](../scripts/update/publish-update-files.sh) to prepare
-and verify all signed assets before publishing. A missing key fails the job.
+and verify all signed assets before publishing. A missing key fails the job. Windows and Linux ship together. The macOS
+archives attach to that same release once both macOS runners finish.
 
 **Finding a release.**
 - Stable: `https://github.com/LugorDev/LMD_EJK/releases/latest/download/LMD_EJK-update-<platform>.json`.

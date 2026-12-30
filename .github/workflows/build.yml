@@ -12,10 +12,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: lmd-release
-  cancel-in-progress: false
-
 jobs:
   version:
     if: github.ref == 'refs/heads/master'
@@ -296,7 +292,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [version, windows, linux, macos]
+    needs: [version, windows, linux]
+    concurrency: lmd-publish
     runs-on: ubuntu-latest
     environment: release-signing
     permissions:
@@ -321,7 +318,7 @@ jobs:
               (cd "artifacts/windows-$arch-symbols" && zip -qr "../../dist/LMD_EJK-windows-$arch-symbols.zip" .)
             fi
           done
-          cp artifacts/{linux,macos}-*/LMD_EJK-*.tar.gz dist/
+          cp artifacts/linux-*/LMD_EJK-*.tar.gz dist/
       - name: Sign and verify both Windows packages
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -335,7 +332,25 @@ jobs:
           done
       - name: Publish completed release
         run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then exit 1; fi
           flags=(--latest)
           if [[ "$CHANNEL" == beta ]]; then flags=(--prerelease --latest=false); fi
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "LMD_EJK $VERSION" "${flags[@]}" \
             --notes "For Windows, download LMD_EJK-windows-x86.zip or LMD_EJK-windows-x86_64.zip and extract it into your Jedi Academy folder. The update files are for the in-game /update command. Beta updates require /betaupdates 1." dist/*
+
+  attach-macos:
+    needs: [version, macos, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos-*
+          path: macos
+      - name: Attach macOS builds to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" macos/*/LMD_EJK-macos-*.tar.gz
