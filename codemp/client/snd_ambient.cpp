@@ -780,6 +780,8 @@ AS_AddPrecacheEntry
 
 void AS_AddPrecacheEntry( const char *name )
 {
+	// Cgame registers ambient sets even when s_initsound skipped S_Init.
+	AS_Init();
 	if (!Q_stricmp(name,"#clear"))
 	{
 		pMap->clear();
