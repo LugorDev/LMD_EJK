@@ -3,7 +3,7 @@
 // MAJOR and MINOR are read by CI to determine the version family.
 // JOF_VERSION_STRING is the full display version computed by the build system.
 #define JOF_VERSION_MAJOR "1"
-#define JOF_VERSION_MINOR "6"
+#define JOF_VERSION_MINOR "0"
 
 #define JOF_VERSION_STRING "@JOF_VERSION_STRING@"
 #define JOF_VERSION_SUFFIX "@JOF_VERSION_SUFFIX@"

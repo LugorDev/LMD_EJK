@@ -206,7 +206,7 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	refuses( "\"path\": \"base/JoF_Test.pk3\"", "\"path\": \"../JoF_Test.pk3\"", "a path out of GameData is refused" );
 	refuses( "\"path\": \"base/JoF_Test.pk3\"", "\"path\": \"empty.dll\"", "a file listed twice is refused" );
 	refuses( "\"format\": 1", "\"format\": 2", "a newer manifest format is refused" );
-	refuses( "\"name\": \"JoF-update-", "\"name\": \"../JoF-update-", "an archive name with a path is refused" );
+	refuses( "\"name\": \"LMD_EJK-update-", "\"name\": \"../LMD_EJK-update-", "an archive name with a path is refused" );
 	refuses( "\"since\": \"1.6.2-beta.4\"", "\"since\": \"1.6.2-beta.5\"", "a file shipped since a later release is refused" );
 	refuses( "\"since\": \"1.6.2-beta.4\"", "\"since\": \"1.6.2-alpha.1\"", "a file shipped since an alpha build is refused" );
 	refuses( "\"since\": \"1.6.2-beta.4\"", "\"since\": 4", "a since that is not a tag is refused" );

@@ -3,10 +3,10 @@
 
 From a built GameData folder this writes, into --output:
 
-  JoF-update-<platform>.zip   its files, paths relative to GameData
-  JoF-update-<platform>.json  the manifest /update reads (codemp/client/cl_update.cpp)
+  LMD_EJK-update-<platform>.zip   its files, paths relative to GameData
+  LMD_EJK-update-<platform>.json  the manifest /update reads (codemp/client/cl_update.cpp)
 
-publish-update-files.sh signs the manifest (JoF-update-<platform>.json.sig) and
+publish-update-files.sh signs the manifest (LMD_EJK-update-<platform>.json.sig) and
 attaches all three to the release; docs/updater.md has the whole picture.
 
 The manifest's remove list names every file JoF shipped before that this release
@@ -66,10 +66,10 @@ def release_order(tag):
 
 
 def earlier_manifests(previous, platform):
-    """[(source, manifest)] of the earlier releases' manifests in previous, <tag>/JoF-update-<platform>.json."""
+    """[(source, manifest)] of the earlier releases' manifests in previous, <tag>/LMD_EJK-update-<platform>.json."""
     manifests = []
     if previous:
-        for manifest_path in sorted(previous.glob(f"*/JoF-update-{platform}.json")):
+        for manifest_path in sorted(previous.glob(f"*/LMD_EJK-update-{platform}.json")):
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             source = f"the {manifest_path.parent.name} manifest"
             if manifest.get("format") != 1 or manifest.get("platform") != platform:
@@ -155,7 +155,7 @@ def main():
     parser.add_argument("--tag", required=True, help="the release tag, 1.6.2 or 1.6.2-beta.4")
     parser.add_argument("--channel", required=True, choices=("stable", "beta"))
     parser.add_argument("--commit", default="", help="the source commit, recorded in the manifest")
-    parser.add_argument("--previous", type=Path, help="earlier releases' signature-checked manifests, <tag>/JoF-update-<platform>.json")
+    parser.add_argument("--previous", type=Path, help="earlier releases' signature-checked manifests, <tag>/LMD_EJK-update-<platform>.json")
     parser.add_argument("--retired", type=Path, help="files shipped before releases had manifests (retired-files.json)")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -197,7 +197,7 @@ def main():
         sys.exit(f"more than {MAX_REMOVAL_VERSIONS} versions to remove of " + ", ".join(crowded))
 
     args.output.mkdir(parents=True, exist_ok=True)
-    stem = f"JoF-update-{args.platform}"
+    stem = f"LMD_EJK-update-{args.platform}"
     archive = args.output / f"{stem}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
         for path, name in zip(files, names):

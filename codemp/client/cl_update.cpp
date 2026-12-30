@@ -63,15 +63,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "monocypher-ed25519.h"
 #include "jofupdatekey.h"
 
-#define UPDATE_REPOSITORY	"https://github.com/JediofFreedom/JoF_EJK"
-#define UPDATE_API			"https://api.github.com/repos/JediofFreedom/JoF_EJK"
+#define UPDATE_REPOSITORY	"https://github.com/LugorDev/LMD_EJK"
+#define UPDATE_API			"https://api.github.com/repos/LugorDev/LMD_EJK"
 #ifdef _WIN64
 #define UPDATE_PLATFORM		"windows-x86_64"
 #else
 #define UPDATE_PLATFORM		"windows-x86"
 #endif
 // The release file listing this platform's update, beside its .sig.
-#define UPDATE_MANIFEST		"JoF-update-" UPDATE_PLATFORM ".json"
+#define UPDATE_MANIFEST		"LMD_EJK-update-" UPDATE_PLATFORM ".json"
 // The manifest layout this client reads; a newer one means a newer updater.
 #define UPDATE_FORMAT		1
 // Under the install folder: download/, pending/ and the notes between starts.
@@ -395,7 +395,7 @@ static bool Update_ValidPath( const std::string &path ) {
 	return false;
 }
 
-// Retail game files that sit where an update may write. JoF never ships them, so
+// Retail game files that sit where an update may write. LMD_EJK never ships them, so
 // no manifest may remove them, however it is signed.
 static bool Update_RetailFile( const std::string &path ) {
 	static const char *retail[] = { "base/assets0.pk3", "base/assets1.pk3", "base/assets2.pk3", "base/assets3.pk3", "jamp.exe", "jasp.exe" };
@@ -413,18 +413,18 @@ MANIFESTS
 
 A release that the updater can install carries, per platform:
 
-  JoF-update-<platform>.zip       its files, paths relative to GameData
-  JoF-update-<platform>.json      the manifest: tag, channel, platform, and the
+  LMD_EJK-update-<platform>.zip       its files, paths relative to GameData
+  LMD_EJK-update-<platform>.json      the manifest: tag, channel, platform, and the
                                   size and SHA-512 of the zip and of every file
-  JoF-update-<platform>.json.sig  the Ed25519 signature of the manifest's bytes
+  LMD_EJK-update-<platform>.json.sig  the Ed25519 signature of the manifest's bytes
 
 The manifest's optional "remove" list names the files earlier releases shipped
 that this one no longer has, each with the size and SHA-512 of every version of
-it JoF shipped:
+it LMD_EJK shipped:
 
   "remove": [ { "path": "EternalJK/old.pk3", "versions": [ { "size": 123, "sha512": "..." } ] } ]
 
-Each file may say since when JoF has shipped it: "since" is the release from
+Each file may say since when LMD_EJK has shipped it: "since" is the release from
 which every release up to this one has had it (Update_LeftOut).
 
 scripts/update/make_update_package.py writes them; build.yml signs them.
@@ -440,14 +440,14 @@ struct updateFile_t {
 	releaseVersion_t	since;				// the release every one up to this has shipped it in
 };
 
-struct updateVersion_t {	// one version of a file, as JoF shipped it
+struct updateVersion_t {	// one version of a file, as LMD_EJK shipped it
 	uint64_t		size;
 	uint8_t			sha512[64];
 };
 
 struct updateRemove_t {		// a file this release no longer ships
 	std::string						path;
-	std::vector<updateVersion_t>	versions;	// every version of it JoF shipped
+	std::vector<updateVersion_t>	versions;	// every version of it LMD_EJK shipped
 };
 
 struct updateRelease_t {
@@ -706,7 +706,7 @@ static int Update_HttpGet( const std::string &url, const wchar_t *headers, const
 	}
 	const bool secure = parts.nScheme == INTERNET_SCHEME_HTTPS;
 
-	std::wstring agent = Update_Widen( "JoF-EJK-Updater/" + std::string( JOF_RELEASE_TAG[0] ? JOF_RELEASE_TAG : "dev" ) );
+	std::wstring agent = Update_Widen( "LMD_EJK-Updater/" + std::string( JOF_RELEASE_TAG[0] ? JOF_RELEASE_TAG : "dev" ) );
 	HINTERNET session = WinHttpOpen( agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0 );
 	if ( !session ) // before Windows 8.1
 		session = WinHttpOpen( agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0 );
@@ -1073,7 +1073,7 @@ static fetchResult_t Update_FetchRelease( const std::string &repository, const s
 		return FETCH_FAILED;
 	}
 	if ( !Update_Signed( signature, manifest ) ) {
-		*error = "the update is not signed with the JoF release key; nothing was installed";
+		*error = "the update is not signed with the LMD_EJK release key; nothing was installed";
 		return FETCH_FAILED;
 	}
 	return Update_ParseManifest( manifest, release, error ) ? FETCH_OK : FETCH_FAILED;
@@ -1157,7 +1157,7 @@ DOWNLOAD AND STAGE (worker)
 
 jofupdate/pending/files/ holds the files that differ from the installed ones,
 and jofupdate/pending/ready.txt lists them, then the files to remove with the
-size and last-write time they had when they were found to be JoF's. The swap
+size and last-write time they had when they were found to be LMD_EJK's. The swap
 renames it applying.txt and adds an "aside" line before it moves each file aside
 (Update_Swap):
 
@@ -1322,7 +1322,7 @@ static bool Update_Shipped( const std::wstring &path, uint64_t size, const std::
 }
 
 // Of the files the release no longer ships, the ones to remove: those still byte
-// for byte a version JoF shipped. A changed or replaced one is the player's and
+// for byte a version LMD_EJK shipped. A changed or replaced one is the player's and
 // stays, as does the running program; *kept names those.
 static void Update_PlanRemovals( const std::wstring &dir, const updateRelease_t &r, std::vector<updateRemoval_t> *remove,
 		std::vector<std::string> *kept ) {
@@ -1341,7 +1341,7 @@ static void Update_PlanRemovals( const std::wstring &dir, const updateRelease_t 
 }
 
 // A pk3 in base/ that is not here although the installed release already had it,
-// such as JoF's optional ones, is one the player chose not to install or removed:
+// such as LMD_EJK's optional ones, is one the player chose not to install or removed:
 // the update leaves it out too, and updates only the ones that are here. One new
 // since the installed release goes in, as do the programs, the libraries and
 // EternalJK/'s pk3s, which the client needs. A manifest that does not say since
@@ -1356,7 +1356,7 @@ static bool Update_LeftOut( const std::wstring &dir, const updateFile_t &file, c
 
 // Unpacks the files that differ from the installed ones into pending/files/ and
 // lists them in pending/ready.txt, with the files to remove. *staged: how many
-// files go in or out; *kept: files to remove that stay as they are not JoF's;
+// files go in or out; *kept: files to remove that stay as they are not LMD_EJK's;
 // *leftOut: pk3s not installed here that stay out (Update_LeftOut).
 static bool Update_Unpack( const updateSettings_t &s, const updateRelease_t &r, const std::wstring &archive,
 		const std::wstring &pending, int *staged, std::vector<std::string> *kept, std::vector<std::string> *leftOut, std::string *error ) {
@@ -1423,7 +1423,7 @@ static bool Update_Unpack( const updateSettings_t &s, const updateRelease_t &r, 
 }
 
 // jofupdate/lock, held by the one client that stages, swaps or cleans up files, so a
-// second JoF window cannot take the staged files or the .old backups from under it.
+// second LMD_EJK window cannot take the staged files or the .old backups from under it.
 // Let go of when it goes out of scope, by release(), or by Windows when the process ends.
 struct updateLock_t {
 	HANDLE	file;
@@ -1442,7 +1442,7 @@ static void Update_Download( const updateSettings_t &s, const updateRelease_t &r
 	const std::wstring root = s.dir + L"\\" UPDATE_DIR;
 	const std::wstring downloads = root + L"\\download", pending = root + L"\\pending";
 	if ( !Update_Writable( s.dir ) || !Update_MakeDirs( root ) ) {
-		Update_Set( UPDATE_FAILED, "JoF cannot write to " + Update_Narrow( s.dir ) + ", so it cannot update itself. Download "
+		Update_Set( UPDATE_FAILED, "LMD_EJK cannot write to " + Update_Narrow( s.dir ) + ", so it cannot update itself. Download "
 			+ Update_Display( r.tag ) + " from " UPDATE_REPOSITORY "/releases/tag/" + r.tag );
 		return;
 	}
@@ -1453,7 +1453,7 @@ static void Update_Download( const updateSettings_t &s, const updateRelease_t &r
 	{
 		updateLock_t lock( root );
 		if ( !lock.held() ) {
-			Update_Set( UPDATE_FAILED, "another JoF window is installing an update; try again once it is done" );
+			Update_Set( UPDATE_FAILED, "another LMD_EJK window is installing an update; try again once it is done" );
 			return;
 		}
 		// Whatever an earlier download left, including another release's staged files.
@@ -1473,7 +1473,7 @@ static void Update_Download( const updateSettings_t &s, const updateRelease_t &r
 	for ( const std::string &file : kept )
 		note += ( note.empty() ? "" : ", " ) + file;
 	if ( !note.empty() )
-		note = "JoF " + Update_Display( r.tag ) + " no longer ships " + note + ", but the copy here was changed or is not JoF's, so it stays.";
+		note = "LMD_EJK " + Update_Display( r.tag ) + " no longer ships " + note + ", but the copy here was changed or is not LMD_EJK's, so it stays.";
 	std::string absent;
 	for ( const std::string &file : leftOut )
 		absent += ( absent.empty() ? "" : ", " ) + file;
@@ -1483,7 +1483,7 @@ static void Update_Download( const updateSettings_t &s, const updateRelease_t &r
 	if ( !ok )
 		Update_Set( UPDATE_FAILED, error );
 	else if ( !staged )
-		Update_Set( UPDATE_UP_TO_DATE, "Your files already match JoF " + Update_Display( r.tag ) + "." + ( note.empty() ? "" : " " + note ) );
+		Update_Set( UPDATE_UP_TO_DATE, "Your files already match LMD_EJK " + Update_Display( r.tag ) + "." + ( note.empty() ? "" : " " + note ) );
 	else
 		Update_Set( UPDATE_STAGED, note );
 }
@@ -1521,7 +1521,7 @@ static bool Update_Delete( const std::wstring &path ) {
 }
 
 // Deletes the <name>.old files the last update left. The client that ran them may
-// still be exiting, or another JoF window may still run them, so they can outlast
+// still be exiting, or another LMD_EJK window may still run them, so they can outlast
 // a start or two.
 static void Update_CleanUp( const std::wstring &dir, const std::wstring &root ) {
 	const std::wstring list = root + L"\\cleanup.txt";
@@ -1576,7 +1576,7 @@ static bool Update_JournalAppend( const std::wstring &journal, const std::string
 // each file to remove aside as <name>.old too, noting each in journal first. Waits a
 // while for a client that is exiting to close its files; on failure, puts everything
 // back. Files no longer staged went in before a crash; files to remove that are gone,
-// or changed since they were found to be JoF's, are left as they are.
+// or changed since they were found to be LMD_EJK's, are left as they are.
 static bool Update_Swap( const std::wstring &dir, const std::wstring &staging, const std::vector<std::string> &files,
 		const std::vector<updateRemoval_t> &remove, const std::wstring &journal, int *moved, std::string *error ) {
 	struct swapped_t { std::wstring target, old, staged; bool keptOld; };	// no staged file: a removal
@@ -1613,7 +1613,7 @@ static bool Update_Swap( const std::wstring &dir, const std::wstring &staging, c
 			bool oldInUse = false;
 			if ( Update_Exists( s.target ) ) {
 				s.keptOld = false;
-				// A .old an earlier update left, which another JoF window may still run.
+				// A .old an earlier update left, which another LMD_EJK window may still run.
 				if ( Update_Exists( s.old ) && !Update_Delete( s.old ) ) {
 					code = GetLastError();
 					oldInUse = true;
@@ -1631,9 +1631,9 @@ static bool Update_Swap( const std::wstring &dir, const std::wstring &staging, c
 					s.keptOld = false;
 			}
 			if ( GetTickCount() - start > APPLY_WAIT_MS ) {
-				*error = oldInUse ? file + ".old is in use by another program (another JoF window?)."
+				*error = oldInUse ? file + ".old is in use by another program (another LMD_EJK window?)."
 					: code == ERROR_SHARING_VIOLATION || code == ERROR_ACCESS_DENIED
-					? file + " is in use by another program (another JoF window?)."
+					? file + " is in use by another program (another LMD_EJK window?)."
 					: Update_Format( "%s could not be replaced (Windows error %lu).", file.c_str(), code );
 				return false;
 			}
@@ -1696,7 +1696,7 @@ void CL_Update_ApplyPending( void ) {
 	if ( !Update_Exists( root ) )
 		return;
 
-	// Cleaning up too: another JoF window may be swapping right now, with fresh .old
+	// Cleaning up too: another LMD_EJK window may be swapping right now, with fresh .old
 	// backups of the very files cleanup.txt names. What this start skips, the next does.
 	updateLock_t lock( root );
 	if ( !lock.held() )
@@ -1750,7 +1750,7 @@ void CL_Update_ApplyPending( void ) {
 			// stopped swap): start the new one fresh, which takes the lock to clean up.
 			lock.release();
 			if ( !Update_Relaunch() )
-				MessageBoxW( NULL, L"JoF has been updated. Please start it again.", L"JoF", MB_OK | MB_ICONINFORMATION );
+				MessageBoxW( NULL, L"LMD_EJK has been updated. Please start it again.", L"LMD_EJK", MB_OK | MB_ICONINFORMATION );
 			ExitProcess( 0 );
 		}
 		return;
@@ -1765,13 +1765,13 @@ void CL_Update_ApplyPending( void ) {
 		p.aside = Update_JournalAside( applying );
 		Update_WritePending( ready, p );
 		DeleteFileW( applying.c_str() );
-		s_applyError = error + " Close every other JoF window, then restart JoF to try again.";
+		s_applyError = error + " Close every other LMD_EJK window, then restart LMD_EJK to try again.";
 	}
 	if ( programSwapped ) {
 		// The old release went back under this program, the new one: running on
 		// would mix the two, and the console is not up yet to say why.
-		const std::wstring text = L"JoF could not finish installing the update: " + Update_Widen( s_applyError );
-		MessageBoxW( NULL, text.c_str(), L"JoF", MB_OK | MB_ICONWARNING );
+		const std::wstring text = L"LMD_EJK could not finish installing the update: " + Update_Widen( s_applyError );
+		MessageBoxW( NULL, text.c_str(), L"LMD_EJK", MB_OK | MB_ICONWARNING );
 		ExitProcess( 0 );
 	}
 }
@@ -1829,7 +1829,7 @@ static bool Update_Settings( updateSettings_t *s, std::string *why ) {
 	}
 	s->dir = Update_InstallDir();
 	if ( s->dir.empty() ) {
-		*why = "JoF cannot find its own folder, so it cannot update itself.";
+		*why = "LMD_EJK cannot find its own folder, so it cannot update itself.";
 		return false;
 	}
 	s_installedTag = s->installed;
@@ -1876,7 +1876,7 @@ static void Update_StartDownload( void ) {
 }
 
 static void Update_Prompt( void ) {
-	Com_Printf( S_COLOR_YELLOW "An update is available (JoF %s). Type " S_COLOR_WHITE "/update" S_COLOR_YELLOW " to update.\n",
+	Com_Printf( S_COLOR_YELLOW "An update is available (LMD_EJK %s). Type " S_COLOR_WHITE "/update" S_COLOR_YELLOW " to update.\n",
 		Update_Display( s_availableTag ).c_str() );
 }
 
@@ -1886,14 +1886,14 @@ static void Update_Report( updateState_t state, const std::string &message, cons
 		break;
 	case UPDATE_CHECKING:
 		if ( s_userAsked )
-			Com_Printf( "Checking for a newer JoF release...\n" );
+			Com_Printf( "Checking for a newer LMD_EJK release...\n" );
 		break;
 	case UPDATE_UP_TO_DATE:
 		s_installWhenFound = false;
 		if ( !message.empty() )
 			Com_Printf( "%s\n", message.c_str() );
 		else if ( s_userAsked )
-			Com_Printf( "JoF %s is up to date.\n", Update_Display( s_installedTag ).c_str() );
+			Com_Printf( "LMD_EJK %s is up to date.\n", Update_Display( s_installedTag ).c_str() );
 		break;
 	case UPDATE_AVAILABLE:
 		s_availableTag = release.tag;
@@ -1905,11 +1905,11 @@ static void Update_Report( updateState_t state, const std::string &message, cons
 		}
 		break;
 	case UPDATE_DOWNLOADING:
-		Com_Printf( "Downloading JoF %s (%.1f MB)...\n", Update_Display( release.tag ).c_str(), release.archiveSize / ( 1024.0 * 1024.0 ) );
+		Com_Printf( "Downloading LMD_EJK %s (%.1f MB)...\n", Update_Display( release.tag ).c_str(), release.archiveSize / ( 1024.0 * 1024.0 ) );
 		break;
 	case UPDATE_STAGED:
-		Com_Printf( S_COLOR_GREEN "JoF %s is downloaded. Type " S_COLOR_WHITE "/update" S_COLOR_GREEN
-			" to restart and install it now, or it installs the next time you start JoF.\n", Update_Display( release.tag ).c_str() );
+		Com_Printf( S_COLOR_GREEN "LMD_EJK %s is downloaded. Type " S_COLOR_WHITE "/update" S_COLOR_GREEN
+			" to restart and install it now, or it installs the next time you start LMD_EJK.\n", Update_Display( release.tag ).c_str() );
 		if ( !message.empty() )
 			Com_Printf( S_COLOR_YELLOW "%s\n", message.c_str() );
 		break;
@@ -1946,16 +1946,16 @@ static void CL_Update_f( void ) {
 	case UPDATE_CHECKING:
 		s_userAsked = true;
 		s_installWhenFound = true;
-		Com_Printf( "Checking for a newer JoF release...\n" );
+		Com_Printf( "Checking for a newer LMD_EJK release...\n" );
 		break;
 	case UPDATE_AVAILABLE:
 		Update_StartDownload();
 		break;
 	case UPDATE_DOWNLOADING:
-		Com_Printf( "Downloading JoF %s: %d%%\n", Update_Display( s_availableTag ).c_str(), total ? (int)( done * 100 / total ) : 0 );
+		Com_Printf( "Downloading LMD_EJK %s: %d%%\n", Update_Display( s_availableTag ).c_str(), total ? (int)( done * 100 / total ) : 0 );
 		break;
 	case UPDATE_STAGED:
-		Com_Printf( "Restarting to install JoF %s...\n", Update_Display( s_availableTag ).c_str() );
+		Com_Printf( "Restarting to install LMD_EJK %s...\n", Update_Display( s_availableTag ).c_str() );
 		s_restart = true;
 		Cbuf_ExecuteText( EXEC_INSERT, "quit\n" );	// next, ahead of whatever a script queued
 		break;
@@ -1974,11 +1974,11 @@ static void CL_Update_f( void ) {
 
 void CL_Update_Init( void ) {
 	cl_betaUpdates = Cvar_Get( "betaupdates", "0", CVAR_ARCHIVE_ND | CVAR_PROTECTED, "1: /update also offers beta releases, 0: stable releases only" );
-	cl_updateCheck = Cvar_Get( "cl_updateCheck", "1", CVAR_ARCHIVE_ND | CVAR_PROTECTED, "Look for a newer JoF release at start-up" );
+	cl_updateCheck = Cvar_Get( "cl_updateCheck", "1", CVAR_ARCHIVE_ND | CVAR_PROTECTED, "Look for a newer LMD_EJK release at start-up" );
 	cl_updateAs = Cvar_Get( "cl_updateAs", "", CVAR_TEMP | CVAR_PROTECTED, "Testing: look for updates as if this build were that release tag" );
 	cl_updateURL = Cvar_Get( "cl_updateURL", "", CVAR_INIT | CVAR_PROTECTED, "Testing: fetch releases from this server instead of GitHub" );
 	cl_betaUpdates->modified = qfalse;
-	Cmd_AddCommand( "update", CL_Update_f, "Download and install the newest JoF release" );
+	Cmd_AddCommand( "update", CL_Update_f, "Download and install the newest LMD_EJK release" );
 
 	if ( !s_shared )
 		s_shared = new updateShared_t;
@@ -1989,7 +1989,7 @@ void CL_Update_Init( void ) {
 		DeleteFileW( installed.c_str() );
 		std::vector<std::string> lines = Update_Lines( tag );
 		if ( !lines.empty() )
-			Com_Printf( S_COLOR_GREEN "JoF has been updated to %s.\n", Update_Display( lines[0] ).c_str() );
+			Com_Printf( S_COLOR_GREEN "LMD_EJK has been updated to %s.\n", Update_Display( lines[0] ).c_str() );
 	}
 	if ( !s_applyError.empty() )
 		Com_Printf( S_COLOR_RED "The downloaded update could not be installed: %s\n", s_applyError.c_str() );
@@ -2028,7 +2028,7 @@ void CL_Update_Frame( void ) {
 		int quarter = (int)( done * 4 / total );
 		if ( quarter > s_progressQuarter && quarter < 4 ) {
 			s_progressQuarter = quarter;
-			Com_Printf( "Downloading JoF %s: %d%%\n", Update_Display( s_availableTag ).c_str(), quarter * 25 );
+			Com_Printf( "Downloading LMD_EJK %s: %d%%\n", Update_Display( s_availableTag ).c_str(), quarter * 25 );
 		}
 	}
 
@@ -2074,15 +2074,15 @@ void CL_Update_Shutdown( void ) {
 
 // Only Windows updates itself for now; elsewhere /update points to the releases.
 static void CL_Update_f( void ) {
-	Com_Printf( "JoF can only update itself on Windows for now. Download the newest release from "
-		"https://github.com/JediofFreedom/JoF_EJK/releases\n" );
+	Com_Printf( "LMD_EJK can only update itself on Windows for now. Download the newest release from "
+		"https://github.com/LugorDev/LMD_EJK/releases\n" );
 }
 
 void CL_Update_ApplyPending( void ) {
 }
 
 void CL_Update_Init( void ) {
-	Cmd_AddCommand( "update", CL_Update_f, "Download and install the newest JoF release" );
+	Cmd_AddCommand( "update", CL_Update_f, "Download and install the newest LMD_EJK release" );
 }
 
 void CL_Update_Frame( void ) {

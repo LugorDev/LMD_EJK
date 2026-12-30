@@ -3,14 +3,26 @@
 The Windows client can update itself from the GitHub releases, without the player
 downloading anything by hand.
 
+## Publishing LMD_EJK
+
+Open Actions, select LMD_EJK release, choose Run workflow on master and select
+stable or beta. Only a manual run on master can publish. The first stable is
+1.0.0. Further stable runs increment the patch number. Beta runs after 1.0.0
+produce 1.0.0-beta.1, 1.0.0-beta.2 and so on without changing GitHub Latest.
+The version comes from published releases. Inherited Git tags cannot set the
+version and a conflicting tag stops the run.
+
+Install the first versioned Windows ZIP manually by extracting GameData into
+the Jedi Academy folder. Older development builds cannot use this update feed.
+
 ## What players see
 
 - At start-up the client looks for a newer release. When there is one, the console
-  says `An update is available (JoF 1.6.2). Type /update to update.`, and says it
+  says `An update is available (LMD_EJK 1.6.2). Type /update to update.`, and says it
   again the first time the player is in a match, where the notify lines show it.
 - `/update` downloads the release in the background, checks it and stages it, then
-  says `JoF 1.6.2 is downloaded. Type /update to restart and install it now, or it
-  installs the next time you start JoF.` The second `/update` restarts the client.
+  says `LMD_EJK 1.6.2 is downloaded. Type /update to restart and install it now, or it
+  installs the next time you start LMD_EJK.` The second `/update` restarts the client.
 - An update leaves out the optional pk3s the player chose not to install, or
   removed, such as `base/JoF_Animations.pk3` and `base/JoF_AssetsExtra.pk3`, and
   the console says which ones it left out. The ones that are there are updated, and
@@ -33,23 +45,21 @@ and `windows-x86_64`:
 
 | file | what it is |
 |------|------------|
-| `JoF-update-<platform>.zip` | the GameData files, paths relative to GameData |
-| `JoF-update-<platform>.json` | the manifest: tag, channel, platform, the size and SHA-512 of the zip and of every file, the release each file has been shipped since, and the files to remove |
-| `JoF-update-<platform>.json.sig` | the Ed25519 signature of the manifest |
+| `LMD_EJK-update-<platform>.zip` | the GameData files, paths relative to GameData |
+| `LMD_EJK-update-<platform>.json` | the manifest: tag, channel, platform, the size and SHA-512 of the zip and of every file, the release each file has been shipped since, and the files to remove |
+| `LMD_EJK-update-<platform>.json.sig` | the Ed25519 signature of the manifest |
 
-The player-facing `JoF-windows-*.zip` downloads are unchanged.
-[make_update_package.py](../scripts/update/make_update_package.py) writes the zip
-and the manifest, and [publish-update-files.sh](../scripts/update/publish-update-files.sh)
-signs them and attaches them to the release. The `update-files-beta` and
-`update-files-master` jobs in [build.yml](../.github/workflows/build.yml) run it
-after the release is published, so a failure there never holds a release back.
+The release job builds the player archives and uses
+[make_update_package.py](../scripts/update/make_update_package.py) and
+[publish-update-files.sh](../scripts/update/publish-update-files.sh) to prepare
+and verify all signed assets before publishing. A missing key fails the job.
 
 **Finding a release.**
-- Stable: `https://github.com/JediofFreedom/JoF_EJK/releases/latest/download/JoF-update-<platform>.json`.
+- Stable: `https://github.com/LugorDev/LMD_EJK/releases/latest/download/LMD_EJK-update-<platform>.json`.
   GitHub's "latest" release is never a prerelease, and this needs no API call, so
   there is no rate limit.
 - Beta (`betaupdates 1`): one API call,
-  `GET /repos/JediofFreedom/JoF_EJK/git/matching-refs/tags/<stable>-beta.`, lists
+  `GET /repos/LugorDev/LMD_EJK/git/matching-refs/tags/<stable>-beta.`, lists
   the beta tags on top of the newest stable release. The client takes the highest
   one whose release has good update files, trying up to eight: a tag is pushed
   before its release is published, and anyone who can push may push a bogus one. It then offers whichever is newer, that beta or
@@ -87,11 +97,11 @@ in `GameData/jofupdate/pending/`. The swap happens at the next start, first thin
 in `main()`, before anything has a pk3 open: Windows cannot replace a file that is
 in use. Each file is renamed to `<name>.old` and the new one moved into place. If
 any file fails, every one is put back and the old version starts; it is tried again
-at the next start, and dropped after three failures (typically another JoF window
+at the next start, and dropped after three failures (typically another LMD_EJK window
 holding the pk3s). After a swap the client starts the new program with the same
 command line, and the `.old` files are deleted at the following start. A staged
 update older than the running build (one installed by hand meanwhile) is dropped.
-`jofupdate/lock` keeps two JoF windows from staging, swapping or cleaning up at the
+`jofupdate/lock` keeps two LMD_EJK windows from staging, swapping or cleaning up at the
 same time. The `.old` files stay while an update is pending, because a swap that
 was stopped needs them.
 
@@ -112,7 +122,7 @@ half of each release.
 **Removing files.** A file an earlier release shipped that a newer one no longer
 has, such as a renamed pk3, would otherwise stay in GameData and keep loading. The
 manifest's `remove` list names each one, with the size and SHA-512 of every version
-JoF shipped:
+LMD_EJK shipped:
 - The client removes a file only if it is still byte for byte one of those
   versions. A file the player changed or replaced stays, and the console says so.
   So do the running program and the retail game's files (`base/assets0-3.pk3`,
@@ -130,7 +140,7 @@ JoF shipped:
   and earlier) goes in [retired-files.json](../scripts/update/retired-files.json)
   by hand, with the size and SHA-512 of each version from the old release zips.
 
-Files a player added themselves are never touched: only what JoF itself shipped
+Files a player added themselves are never touched: only what LMD_EJK itself shipped
 can be removed.
 
 The manifest is uploaded last, so a release whose files are still going up looks
@@ -150,10 +160,10 @@ update files and `/update` offers nothing.
    ```
 
 2. Replace the zeros in `scripts/update/update-signing-key.pub` with the 64 hex
-   digits, through a pull request to `beta`.
+   digits, on `master`.
 3. In the repository settings, under **Environments**, create `release-signing`.
    Under **Deployment branches and tags**, choose **Selected branches and tags**, and
-   add two rules, `master` and `beta`, each with **Ref type: Branch**. Never add a tag
+   add one rule, `master`, with **Ref type: Branch**. Never add a tag
    rule: everyone with write access can push tags. Optionally, add required
    reviewers too.
 4. Only then add the environment secret `UPDATE_SIGNING_KEY`, holding the whole
@@ -162,13 +172,12 @@ update files and `/update` offers nothing.
    other copies.
 
 Do steps 3 and 4 in that order. The environment is what keeps the key from
-workflows that run on `alpha`, where everyone can push: only jobs on the `master`
-and `beta` branches can read its secret. Never use the environment in a
+workflows that run on `alpha`, where everyone can push: only jobs on the `master` branch can read its secret. Never use the environment in a
 `pull_request_target` workflow or in any job that runs a pull request's code:
-those run as `beta` or `master` too.
+those run as `master` too.
 
 What the key signs is only as trustworthy as what the build puts in GameData.
-That includes `JoF_Animations.pk3` and `JoF_AssetsExtra.pk3` from jofhub.eu.
+The release workflow omits the optional LMD_EJK downloads.
 The release jobs build `rd-vulkan` from this repository alongside the engine
 (`BuildMPRdVulkan=ON`), and the updater installs that release's signed files.
 They do not download Sunny's renderer binaries or synchronize his source.
