@@ -62,6 +62,7 @@ void CGVM_Init( int serverMessageNum, int serverCommandSequence, int clientNum )
 }
 
 void CGVM_Shutdown( void ) {
+	Cvar_Set("lmdSnaps", "");
 	if ( cgvm->isLegacy ) {
 		VM_Call( cgvm, CG_SHUTDOWN );
 		return;
@@ -1999,6 +2000,8 @@ void CL_BindCGame( void ) {
 		cgi.SJK_SaidInAll						= CL_SJK_SaidInAll;
 		cgi.SJK_DrawGif							= CL_SJK_DrawGif;
 		cgi.GetGameStateExtended				= CL_GetGameStateExtended;
+		cgi.GetSnapshotExtended					= CL_GetSnapshotExtended;
+		Cvar_Get("cl_lmdSnapshotAPI", "1", CVAR_ROM, "Extended cgame snapshot import");
 		Cvar_Get( "cl_gameStateExtended", "1", CVAR_ROM, "The cgame can read the whole gamestate (GetGameStateExtended), past the stock 16000 characters" );
 		Cvar_Get( "cl_sjkChatSink", "1", CVAR_ROM, "SJK chat into the chat box supported by this client (0 = none)" );
 		Cvar_Get( "cl_sjkChatGifDraw", "1", CVAR_ROM, "SJK chat lines carry their GIF and the cgame can draw it (0 = no)" );

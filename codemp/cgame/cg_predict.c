@@ -32,9 +32,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 static	pmove_t		cg_pmove;
 
 static	int			cg_numSolidEntities;
-static	centity_t	*cg_solidEntities[MAX_ENTITIES_IN_SNAPSHOT];
+static	centity_t	*cg_solidEntities[MAX_LMD_SNAPSHOT_ENTITIES];
 static	int			cg_numTriggerEntities;
-static	centity_t	*cg_triggerEntities[MAX_ENTITIES_IN_SNAPSHOT];
+static	centity_t	*cg_triggerEntities[MAX_LMD_SNAPSHOT_ENTITIES];
 
 //is this client piloting this veh?
 static QINLINE qboolean CG_Piloting(int vehNum)
@@ -111,7 +111,7 @@ efficient collision detection
 void CG_BuildSolidList( void ) {
 	int				i;
 	centity_t		*cent;
-	snapshot_t		*snap;
+	snapshotExtended_t		*snap;
 	entityState_t	*ent;
 	vec3_t			difference;
 	float			dsquared;
@@ -149,7 +149,7 @@ void CG_BuildSolidList( void ) {
 	//adding it in based on a hardcoded player bbox size.
 	//This will cause issues if the player box size is ever
 	//changed..
-	if (cg_numSolidEntities < MAX_ENTITIES_IN_SNAPSHOT)
+	if (cg_numSolidEntities < MAX_LMD_SNAPSHOT_ENTITIES)
 	{
 		vec3_t	playerMins = {-15, -15, DEFAULT_MINS_2};
 		vec3_t	playerMaxs = {15, 15, DEFAULT_MAXS_2};
@@ -591,7 +591,7 @@ static void CG_InterpolatePlayerState( qboolean grabAngles ) {
 	float			f;
 	int				i;
 	playerState_t	*out;
-	snapshot_t		*prev, *next;
+	snapshotExtended_t		*prev, *next;
 
 	out = &cg.predictedPlayerState;
 	prev = cg.snap;
@@ -647,7 +647,7 @@ static void CG_InterpolateVehiclePlayerState( qboolean grabAngles ) {
 	float			f;
 	int				i;
 	playerState_t	*out;
-	snapshot_t		*prev, *next;
+	snapshotExtended_t		*prev, *next;
 
 	out = &cg.predictedVehicleState;
 	prev = cg.snap;

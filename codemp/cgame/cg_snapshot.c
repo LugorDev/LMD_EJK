@@ -137,7 +137,7 @@ CG_TransitionSnapshot instead.
 FIXME: Also called by map_restart?
 ==================
 */
-void CG_SetInitialSnapshot( snapshot_t *snap ) {
+void CG_SetInitialSnapshot( snapshotExtended_t *snap ) {
 	int				i;
 	centity_t		*cent;
 	entityState_t	*state;
@@ -217,7 +217,7 @@ The transition point from snap to nextSnap has passed
 extern qboolean CG_UsingEWeb(void); //cg_predict.c
 static void CG_TransitionSnapshot( void ) {
 	centity_t			*cent;
-	snapshot_t			*oldFrame;
+	snapshotExtended_t			*oldFrame;
 	int					i;
 
 	if ( !cg.snap ) {
@@ -302,7 +302,7 @@ CG_SetNextSnap
 A new snapshot has just been read in from the client system.
 ===================
 */
-static void CG_SetNextSnap( snapshot_t *snap ) {
+static void CG_SetNextSnap( snapshotExtended_t *snap ) {
 	int					num;
 	entityState_t		*es;
 	centity_t			*cent;
@@ -375,9 +375,9 @@ valid snapshot.
 */
 int snapshotDelta = 0;
 int commandTimeDelta = 0;
-static snapshot_t *CG_ReadNextSnapshot( void ) {
+static snapshotExtended_t *CG_ReadNextSnapshot( void ) {
 	qboolean	r;
-	snapshot_t	*dest;
+	snapshotExtended_t	*dest;
 
 	if ( cg.latestSnapshotNum > cgs.processedSnapshotNum + 1000 ) {
 		trap->Print( "WARNING: CG_ReadNextSnapshot: way out of range, %i > %i\n",
@@ -394,7 +394,16 @@ static snapshot_t *CG_ReadNextSnapshot( void ) {
 
 		// try to read the snapshot from the client system
 		cgs.processedSnapshotNum++;
-		r = trap->GetSnapshot( cgs.processedSnapshotNum, dest );
+		if (cgs.snapshotExtended && cgs.serverMod == SVMOD_LMD) {
+			r = trap->GetSnapshotExtended(cgs.processedSnapshotNum, dest);
+		} else {
+			// Old engines place the command sequence immediately after entity 255.
+			static snapshot_t legacy;
+			r = trap->GetSnapshot(cgs.processedSnapshotNum, &legacy);
+			if (r) {
+				CG_ExpandLegacySnapshot(dest, &legacy);
+			}
+		}
 
 		// FIXME: why would trap->GetSnapshot return a snapshot with the same server time
 		if ( cg.snap && r && dest->serverTime == cg.snap->serverTime ) {
@@ -456,7 +465,7 @@ of an interpolating one)
 ============
 */
 void CG_ProcessSnapshots( void ) {
-	snapshot_t		*snap;
+	snapshotExtended_t		*snap;
 	int				n;
 
 	// see what the latest snapshot the client system has is

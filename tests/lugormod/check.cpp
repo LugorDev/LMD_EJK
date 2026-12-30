@@ -30,5 +30,21 @@ int main()
 	ps.viewheight = -16;
 	CG_DecodeLugormodSnapshot(SVMOD_LMD, &ps);
 	CHECK(ps.viewheight == -16 && ps.standheight == -24);
+	static snapshot_t legacy = {};
+	static snapshotExtended_t extended = {};
+	static_assert(ARRAY_LEN(legacy.entities) == 256, "stock cgame ABI");
+	static_assert(ARRAY_LEN(extended.entities) == 512, "LMD snapshot capacity");
+	legacy.numEntities = 256;
+	legacy.entities[255].number = 888;
+	legacy.serverCommandSequence = 1234;
+	legacy.ps.clientNum = 7;
+	extended.entities[256].number = 777;
+	CG_ExpandLegacySnapshot(&extended, &legacy);
+	CHECK(extended.numEntities == 256 && extended.entities[255].number == 888);
+	CHECK(extended.entities[256].number == 777 && extended.ps.clientNum == 7);
+	CHECK(extended.serverCommandSequence == 1234);
+	legacy.numEntities = 257;
+	CG_ExpandLegacySnapshot(&extended, &legacy);
+	CHECK(extended.numEntities == 0);
 	return 0;
 }

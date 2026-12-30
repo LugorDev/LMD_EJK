@@ -3408,6 +3408,8 @@ Ghoul2 Insert End
 		char extended[8];
 		trap->Cvar_VariableStringBuffer( "cl_gameStateExtended", extended, sizeof( extended ) );
 		cgs.gameStateExtended = (qboolean)( atoi( extended ) && trap->GetGameStateExtended );
+		trap->Cvar_VariableStringBuffer("cl_lmdSnapshotAPI", extended, sizeof(extended));
+		cgs.snapshotExtended = (qboolean)(!strcmp(extended, "1") && trap->GetSnapshotExtended);
 	}
 	CG_GetGameState();
 

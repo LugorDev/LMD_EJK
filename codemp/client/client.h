@@ -101,7 +101,7 @@ typedef struct outPacket_s {
 // the parseEntities array must be large enough to hold PACKET_BACKUP frames of
 // entities, so that when a delta compressed message arives from the server
 // it can be un-deltad from the original
-#define	MAX_PARSE_ENTITIES	( PACKET_BACKUP * MAX_SNAPSHOT_ENTITIES )
+#define	MAX_PARSE_ENTITIES	( PACKET_BACKUP * MAX_LMD_SNAPSHOT_ENTITIES )
 
 
 typedef struct clientActive_s {
@@ -573,6 +573,7 @@ void CL_AddReliableCommand( const char *cmd, qboolean isDisconnectCmd );
 void CL_StartHunkUsers( void );
 
 qboolean CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot );
+qboolean CL_GetSnapshotExtended(int snapshotNumber, snapshotExtended_t *snapshot);
 qboolean CL_GetDefaultState( int index, entityState_t *state );
 int CL_ClientSlots( void );	// 32, or up to 64 on a server with more than 32 player slots
 qboolean CL_CgameHasClientSlots( void );	// the loaded cgame can show more than 32 players

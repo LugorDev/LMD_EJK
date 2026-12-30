@@ -96,7 +96,9 @@ qboolean	CL_GetParseEntityState( int parseEntityNumber, entityState_t *state ) {
 CL_GetSnapshot
 ====================
 */
-qboolean CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
+template<typename Snapshot>
+static qboolean CL_CopySnapshot(int snapshotNumber, Snapshot *snapshot) {
+	const int capacity = ARRAY_LEN(snapshot->entities);
 	clSnapshot_t	*clSnap;
 	int				i, count;
 
@@ -130,11 +132,13 @@ qboolean CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
 	snapshot->ps = clSnap->ps;
 	snapshot->vps = clSnap->vps; //get the vehicle ps
 	count = clSnap->numEntities;
-	if ( count > MAX_ENTITIES_IN_SNAPSHOT ) {
-		Com_DPrintf( "CL_GetSnapshot: truncated %i entities to %i\n", count, MAX_ENTITIES_IN_SNAPSHOT );
-		count = MAX_ENTITIES_IN_SNAPSHOT;
+	if ( count > capacity ) {
+		Com_DPrintf( "CL_GetSnapshot: truncated %i entities to %i\n", count, capacity );
+		count = capacity;
 	}
 	snapshot->numEntities = count;
+	if (cl_shownet->integer == 2)
+		Com_Printf("cgame snapshot %d: %d/%d entities\n", snapshotNumber, count, capacity);
 
  	for ( i = 0 ; i < count ; i++ ) {
 
@@ -147,6 +151,17 @@ qboolean CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
 	// FIXME: configstring changes and server commands!!!
 
 	return qtrue;
+}
+
+qboolean CL_GetSnapshot(int snapshotNumber, snapshot_t *snapshot) {
+	return CL_CopySnapshot(snapshotNumber, snapshot);
+}
+
+qboolean CL_GetSnapshotExtended(int snapshotNumber, snapshotExtended_t *snapshot) {
+	// Advertise only after a compatible native module actually uses this import.
+	if (!clc.demoplaying && !Cvar_VariableIntegerValue("lmdSnaps"))
+		Cvar_Set("lmdSnaps", "512");
+	return CL_CopySnapshot(snapshotNumber, snapshot);
 }
 
 qboolean CL_GetDefaultState(int index, entityState_t *state)

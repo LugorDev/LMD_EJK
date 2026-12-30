@@ -58,6 +58,21 @@ typedef struct snapshot_s {
 	int				serverCommandSequence;	// snapshot becomes current
 } snapshot_t;
 
+// GetSnapshot and the legacy syscall keep their original 256-entity ABI.
+// Only GetSnapshotExtended writes this layout.
+#define MAX_LMD_SNAPSHOT_ENTITIES 512
+typedef struct snapshotExtended_s {
+	int snapFlags;
+	int ping;
+	int serverTime;
+	byte areamask[MAX_MAP_AREA_BYTES];
+	playerState_t ps, vps;
+	int numEntities;
+	entityState_t entities[MAX_LMD_SNAPSHOT_ENTITIES];
+	int numServerCommands;
+	int serverCommandSequence;
+} snapshotExtended_t;
+
 typedef enum cgameEvent_e {
 	CGAME_EVENT_NONE=0,
 	CGAME_EVENT_TEAMMENU,
@@ -769,6 +784,8 @@ typedef struct cgameImport_s {
 	// which can pass GetGameState's stock 16000 characters on a 64-slot server.
 	void			(*GetGameStateExtended)					( gameStateExtended_t *gs );
 
+	// Append only. Available when cl_lmdSnapshotAPI is 1.
+	qboolean (*GetSnapshotExtended)(int snapshotNumber, snapshotExtended_t *snapshot);
 } cgameImport_t;
 
 typedef struct cgameExport_s {

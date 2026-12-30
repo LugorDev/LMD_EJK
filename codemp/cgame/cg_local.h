@@ -1123,13 +1123,13 @@ typedef struct cg_s {
 	qboolean	loading;			// don't defer players at initial startup
 	qboolean	intermissionStarted;	// don't play voice rewards, because game will end shortly
 
-	// there are only one or two snapshot_t that are relevent at a time
+	// there are only one or two snapshotExtended_t that are relevent at a time
 	int			latestSnapshotNum;	// the number of snapshots the client system has received
 	int			latestSnapshotTime;	// the time from latestSnapshotNum, so we don't need to read the snapshot yet
 
-	snapshot_t	*snap;				// cg.snap->serverTime <= cg.time
-	snapshot_t	*nextSnap;			// cg.nextSnap->serverTime > cg.time, or NULL
-//	snapshot_t	activeSnapshots[2];
+	snapshotExtended_t	*snap;				// cg.snap->serverTime <= cg.time
+	snapshotExtended_t	*nextSnap;			// cg.nextSnap->serverTime > cg.time, or NULL
+//	snapshotExtended_t	activeSnapshots[2];
 
 	float		frameInterpolation;	// (float)( cg.time - cg.frame->serverTime ) / (cg.nextFrame->serverTime - cg.frame->serverTime)
 
@@ -1376,7 +1376,7 @@ Ghoul2 Insert Start
 */
 	int				testModel;
 	// had to be moved so we wouldn't wipe these out with the memset - these have STL in them and shouldn't be cleared that way
-	snapshot_t	activeSnapshots[2];
+	snapshotExtended_t	activeSnapshots[2];
 /*
 Ghoul2 Insert End
 */
@@ -2221,6 +2221,7 @@ typedef struct cg_staticmodel_s {
 // all clients to begin playing instantly
 typedef struct cgs_s {
 	gameStateExtended_t	gameState;		// gamestate from server (CG_GetGameState)
+	qboolean		snapshotExtended;
 	qboolean		gameStateExtended;	// the engine gives the whole of it (cl_gameStateExtended)
 	glconfig_t		glconfig;			// rendering configuration
 	float			screenXScale;		// derived from glconfig
@@ -2500,7 +2501,7 @@ extern  char systemChat[256];
 int CG_ClientNumFromName(const char *p);
 void CG_AddLagometerFrameInfo( void );
 void CG_AddSpeedGraphFrameInfo( void );
-void CG_AddLagometerSnapshotInfo( snapshot_t *snap );
+void CG_AddLagometerSnapshotInfo( snapshotExtended_t *snap );
 void CG_CenterPrint( const char *str, int y, int charWidth );
 void CG_CenterPrintMultiKill(const char *str, int y, int charWidth);
 void CG_ChatBox_AddString(char *chatStr, qboolean isPrivate);

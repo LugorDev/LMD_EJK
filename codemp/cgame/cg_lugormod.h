@@ -24,3 +24,18 @@ static void CG_DecodeLugormodSnapshot(serverMod_t mod, playerState_t *ps)
 	if (ps->crouchheight >= 1000)
 		ps->crouchheight -= 1024;
 }
+
+static void CG_ExpandLegacySnapshot(snapshotExtended_t *dest, const snapshot_t *src)
+{
+	dest->snapFlags = src->snapFlags;
+	dest->ping = src->ping;
+	dest->serverTime = src->serverTime;
+	memcpy(dest->areamask, src->areamask, sizeof(dest->areamask));
+	dest->ps = src->ps;
+	dest->vps = src->vps;
+	dest->numEntities = src->numEntities >= 0 && src->numEntities <= MAX_ENTITIES_IN_SNAPSHOT
+		? src->numEntities : 0;
+	memcpy(dest->entities, src->entities, dest->numEntities * sizeof(entityState_t));
+	dest->numServerCommands = src->numServerCommands;
+	dest->serverCommandSequence = src->serverCommandSequence;
+}
