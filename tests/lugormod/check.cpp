@@ -4,6 +4,12 @@
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\\n", __LINE__, #x); return 1; } } while (0)
 
+// mp/ffa3 with t2_dpred and t2_wedge reproduces the former 512-slot drop.
+constexpr int wedgeEnd = 9 + 334 + 206;
+static_assert(ARRAY_LEN(cgs.inlineDrawModel) >= wedgeEnd, "all brush handles fit");
+static_assert(ARRAY_LEN(cgs.inlineModelMidpoints) == ARRAY_LEN(cgs.inlineDrawModel), "parallel tables");
+static_assert(MAX_MODELS == 512, "model configstring layout must stay compatible");
+
 int main()
 {
 	playerState_t ps = {};

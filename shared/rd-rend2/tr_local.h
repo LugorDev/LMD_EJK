@@ -2278,7 +2278,7 @@ typedef struct model_s {
 } model_t;
 
 
-#define	MAX_MOD_KNOWN	1024
+#define	MAX_MOD_KNOWN	32768 // inline BSP models plus registered assets
 
 void		R_ModelInit (void);
 

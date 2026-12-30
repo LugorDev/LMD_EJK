@@ -833,7 +833,7 @@ cmodel_t	*CM_ClipHandleToModel( clipHandle_t handle, clipMap_t **clipMap ) {
 		}
 		return &cmg.cmodels[handle];
 	}
-	if ( handle == BOX_MODEL_HANDLE )
+	if ( handle == BOX_MODEL_HANDLE || handle == CAPSULE_MODEL_HANDLE )
 	{
 		if (clipMap)
 		{

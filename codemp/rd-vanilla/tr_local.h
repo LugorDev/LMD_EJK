@@ -866,7 +866,7 @@ typedef struct world_s {
 
 //======================================================================
 
-#define	MAX_MOD_KNOWN	1024
+#define	MAX_MOD_KNOWN	32768 // inline BSP models plus registered assets
 
 void		R_ModelInit (void);
 

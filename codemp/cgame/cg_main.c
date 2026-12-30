@@ -1357,7 +1357,7 @@ void CG_RegisterSubBSPs(void)
 			return;
 		}
 		trap->CM_LoadMap(name, qtrue);
-		for (sub = 0; sub < MAX_MODELS; ++sub) {
+		for (sub = 0; sub < MAX_BSP_INLINE_MODELS; ++sub) {
 			char model[MAX_QPATH];
 			vec3_t mins, maxs;
 			int j, index = cgs.numInlineModels;
@@ -1370,7 +1370,7 @@ void CG_RegisterSubBSPs(void)
 					trap->Error(ERR_DROP, "Could not load sub-BSP %s", name);
 				break;
 			}
-			if (index >= MAX_MODELS) {
+			if (index >= MAX_INLINE_MODELS) {
 				trap->Error(ERR_DROP, "Too many inline models loading %s", name);
 				return;
 			}

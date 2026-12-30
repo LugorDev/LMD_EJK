@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "rd-common/tr_types.h"
 #include "game/bg_public.h"
 #include "cg_public.h"
+#include "qcommon/inline_models.h"
 
 // The entire cgame module is unloaded and reloaded on each level change,
 // so there is NO persistant data between levels on the client side.
@@ -2320,8 +2321,8 @@ typedef struct cgs_s {
 
 	int				numInlineModels;
 	int				registeredSubBSPs;
-	qhandle_t		inlineDrawModel[MAX_MODELS];
-	vec3_t			inlineModelMidpoints[MAX_MODELS];
+	qhandle_t		inlineDrawModel[MAX_INLINE_MODELS];
+	vec3_t			inlineModelMidpoints[MAX_INLINE_MODELS];
 
 	clientInfo_t	clientinfo[MAX_CLIENT_SLOTS];
 
