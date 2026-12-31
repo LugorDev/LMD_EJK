@@ -83,16 +83,22 @@ static const char *Sys_DefaultInstallPath() {return baseDirectory.c_str();}
 static const char *Sys_DefaultHomePath() {return homeDirectory.c_str();}
 static bool Sys_PathCmp(const char *a,const char *b) {return !Q_stricmp(a,b);}
 static int FS_PathCmp(const char *a,const char *b) {return Q_stricmp(a,b);}
-static void FS_CreatePath(const char *path) {std::filesystem::create_directories(path);}
+static bool FS_FileInPathExists(const char *path) { return std::filesystem::is_regular_file(path); }
+static bool COM_CompareExtension(const char *name,const char *ext) { return std::filesystem::path(name).extension()==ext; }
+static bool FS_CreatePath(const char *path) {
+    auto dir=std::filesystem::path(path);
+    std::filesystem::create_directories(dir.extension()==".cfg"?dir.parent_path():dir);
+    return false;
+}
 static char *FS_BuildOSPath(const char *base,const char *dir,const char *file) {
     static char values[8][2048];static unsigned next;char *out=values[next++%8];
     std::snprintf(out,2048,"%s/%s/%s",base,dir,file);return out;
 }
-static char **Sys_ListFiles(const char *directory,const char *,void *,int *count,qboolean) {
+static char **Sys_ListFiles(const char *directory,const char *extension,void *,int *count,qboolean) {
     ++directoryScans;if(beforeEnumeration){auto action=std::move(beforeEnumeration);beforeEnumeration={};action();}
     if(throwEnumeration){throwEnumeration=false;throw int(ERR_DROP);}
     std::vector<std::string> names;std::error_code error;
-    for(auto &entry:std::filesystem::directory_iterator(directory,error))if(entry.path().extension()==".pk3")names.push_back(entry.path().filename().string());
+    for(auto &entry:std::filesystem::directory_iterator(directory,error))if(entry.path().extension()==extension)names.push_back(entry.path().filename().string());
     *count=int(names.size());char **list=(char **)Z_Malloc((names.size()+1)*sizeof(char *),TAG_FILESYS);
     for(size_t i=0;i<names.size();++i){list[i]=(char *)Z_Malloc(names[i].size()+1,TAG_FILESYS);std::strcpy(list[i],names[i].c_str());}return list;
 }
@@ -191,6 +197,13 @@ static void start(int setting=1) {
 static int run(int argc,char **argv) {
     CHECK(argc==2);fixtureRoot=argv[1];baseDirectory=fixtureRoot+"/live";homeDirectory=fixtureRoot+"/home";
     start();CHECK(pack("pak0")&&pack("pak9")&&pack("client"));
+    // The second pass rebuilds the fixture in the same process. Import runs once.
+    if (catalogMode == 0) {
+        CHECK(std::filesystem::is_regular_file(baseDirectory+"/EternalJK/eternaljk.cfg"));
+        CHECK(std::filesystem::file_size(homeDirectory+"/LugormodJK/lugormodjk.cfg")==9);
+        CHECK(std::filesystem::is_regular_file(homeDirectory+"/LugormodJK/custom.cfg"));
+        CHECK(!std::filesystem::exists(homeDirectory+"/LugormodJK/old.pk3"));
+    }
     pack_t *old=pack("pak9");void *metadata=old->buildBuffer;int originalChecksum=old->checksum;
     const int members=fs_packFiles;auto mounted=order();checksum(old);CHECK(read("dup.bin")=="last duplicate");CHECK(read("same.bin")=="override");
     fsReadFileIdentity_t identity={};CHECK(FS_GetReadFileIdentity("same.bin",&identity,qtrue));CHECK(old->referenced&FS_GENERAL_REF);

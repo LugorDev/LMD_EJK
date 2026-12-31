@@ -17,6 +17,9 @@ archive(root / 'seed/base/pak9.pk3', [('same.bin', b'override'), ('dup.bin', b'f
         ('empty/', b''), ('empty.bin', b''), ('cgamex86.dll', b'game'), ('uix86.dll', b'ui')] +
         [(f'entries/{n:04}.bin', str(n).encode()) for n in range(1200)])
 archive(root / 'seed/LugormodJK/client.pk3', [('client.bin', b'client')])
+archive(root / 'seed/EternalJK/old.pk3', [('client.bin', b'legacy')])
+(root / 'seed/EternalJK/eternaljk.cfg').write_bytes(b'old binds')
+(root / 'seed/EternalJK/custom.cfg').write_bytes(b'custom')
 archive(root / 'seed/modA/mod.pk3', [('mod.bin', b'alpha')])
 archive(root / 'seed/modB/mod.pk3', [('mod.bin', b'bravo')])
 archive(root / 'seed/cmdmod/command.pk3', [('command.bin', b'command')])
