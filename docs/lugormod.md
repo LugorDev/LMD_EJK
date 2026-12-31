@@ -5,7 +5,6 @@ and Lugormod X. The gameplay port draws on taysta/TaystJK at 3f9f0097a
 (lugormod-prediction) and LugorDev/Lugormod-v3 at 50f42520c (develop).
 Keep the engine executable and the cgame package together when installing.
 
-- cg_drawProfession 1 shows profession and level in the upper-right HUD.
 - Force Sight and binoculars highlight pickups and marked stash entities.
 - /help forwards to the server on Lugormod.
 - Prediction includes scale, bounds, extended jumps, grip, grapple, emotes,
