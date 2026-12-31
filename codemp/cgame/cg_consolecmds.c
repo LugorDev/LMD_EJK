@@ -2989,6 +2989,22 @@ Cmd_Argc() / Cmd_Argv()
 =================
 */
 qboolean CG_ConsoleCommand( void ) {
+	// Only JA+ uses the local amTele helpers. Let the engine forward
+	// native commands unchanged, including quoted names in /goto.
+	if ( cgs.serverMod != SVMOD_JAPLUS ) {
+		const char *cmd = CG_Argv( 0 );
+		if ( !Q_stricmp( cmd, "goto" ) )
+			return qfalse;
+		if ( !Q_stricmp( cmd, "get" ) ) {
+			if ( cgs.serverMod != SVMOD_LMD )
+				return qfalse;
+			// Lugormod gethere takes one player name or slot.
+			trap->SendClientCommand( trap->Cmd_Argc() > 1
+				? va( "gethere \"%s\"", CG_Argv( 1 ) ) : "gethere" );
+			return qtrue;
+		}
+	}
+
 	if (cgs.serverMod == SVMOD_LMD && !Q_stricmp(CG_Argv(0), "help")) {
 		char args[MAX_STRING_CHARS];
 		trap->Cmd_Args(args, sizeof(args));
