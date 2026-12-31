@@ -1181,7 +1181,7 @@ renames it applying.txt and adds an "aside" line before it moves each file aside
   tag 1.6.2
   attempts 0
   file eternaljk.x86_64.exe
-  file EternalJK/jofclient-win-x86_64.pk3
+  file EternalJK/lmdclient-win-x86_64.pk3
   remove 123456 133420000000000000 EternalJK/old.pk3
   aside eternaljk.x86_64.exe
 

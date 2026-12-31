@@ -105,7 +105,7 @@ static void CheckVersions( void ) {
 }
 
 static void CheckPaths( void ) {
-	for ( const char *good : { "eternaljk.x86_64.exe", "SDL2.x86_64.dll", "rd-vulkan_x86.dll", "base/JoF_Animations.pk3", "EternalJK/jofclient-win-x86_64.pk3" } )
+	for ( const char *good : { "eternaljk.x86_64.exe", "SDL2.x86_64.dll", "rd-vulkan_x86.dll", "base/JoF_Animations.pk3", "EternalJK/lmdclient-win-x86_64.pk3" } )
 		require( Update_ValidPath( good ), std::string( "may install " ) + good );
 	for ( const char *bad : { "", "../eternaljk.x86_64.exe", "base/../x.dll", "base/autoexec.cfg", "base/x.dll", "EternalJK/eternaljk.cfg",
 			"japlus/x.pk3", "base/sub/x.pk3", "x.pk3", ".x.dll", "readme.txt", "C:x.dll", "a\\b.dll", "/x.dll", "base/", "x.exe:stream" } )
@@ -252,14 +252,13 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 		noneSince = noneSince && !file.haveSince;
 	require( noneSince, "and says since when for none of its files" );
 
-	// The next release no longer ships the EternalJK pk3, and a pk3 from before
+	// The next release renames the EternalJK pk3, and a pk3 from before
 	// manifests is retired: its manifest removes both, with the versions shipped.
 	const std::wstring previous = work + L"\\previous", next = work + L"\\Next", nextOut = work + L"\\out-next";
 	const std::string pk3 = "EternalJK/jofclient-win-x86_64.pk3";
 	WriteAll( previous + L"\\1.6.2-beta.4\\" + Update_Widen( UPDATE_MANIFEST ), manifest );
 	for ( const auto &file : files ) {
-		if ( file.first != pk3 )
-			WriteAll( Update_Join( next, file.first ), file.second );
+		WriteAll( Update_Join( next, file.first == pk3 ? "EternalJK/lmdclient-win-x86_64.pk3" : file.first ), file.second );
 	}
 	auto retiredJSON = []( const std::string &path, const updateVersion_t &v ) {
 		return "{\"files\": [{\"path\": \"" + path + "\", \"versions\": [{\"size\": " + std::to_string( v.size ) + ", \"sha512\": \"" + Hex( v.sha512, 64 ) + "\"}]}]}";
@@ -310,13 +309,13 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	std::vector<std::string> leftOut, staged = unpack( "1.6.2-beta.4", &leftOut );
 	require( leftOut == std::vector<std::string>( { "base/JoF_Test.pk3" } ) && !stages( staged, "base/JoF_Test.pk3" ),
 		"a base/ pk3 the player's release had and they do not have is left out" );
-	require( staged.size() == 3 && stages( staged, "eternaljk.x86_64.exe" ) && stages( staged, "empty.dll" ) && stages( staged, "rd-test_x86_64.dll" ),
+	require( staged.size() == 4 && stages( staged, "EternalJK/lmdclient-win-x86_64.pk3" ) && stages( staged, "eternaljk.x86_64.exe" ) && stages( staged, "empty.dll" ) && stages( staged, "rd-test_x86_64.dll" ),
 		"while the program goes in, and the libraries they do not have" );
 	staged = unpack( "1.6.2-beta.3", &leftOut );
-	require( leftOut.empty() && staged.size() == 4 && stages( staged, "base/JoF_Test.pk3" ), "for a player on an earlier release it is new, so it goes in" );
+	require( leftOut.empty() && staged.size() == 5 && stages( staged, "base/JoF_Test.pk3" ), "for a player on an earlier release it is new, so it goes in" );
 	WriteAll( installed + L"\\base\\JoF_Test.pk3", "beta 4's pk3" );
 	staged = unpack( "1.6.2-beta.4", &leftOut );
-	require( leftOut.empty() && staged.size() == 4 && stages( staged, "base/JoF_Test.pk3" ), "one the player has is updated" );
+	require( leftOut.empty() && staged.size() == 5 && stages( staged, "base/JoF_Test.pk3" ), "one the player has is updated" );
 	Update_RemoveTree( pending );
 
 	// Later releases keep removing them from the remove list alone, for a player
@@ -330,7 +329,8 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	require( since( later, "base/JoF_Test.pk3", "1.6.2-beta.4" ), "and so does its since, past the releases given" );
 	require( packageAs( gamedata, "1.6.2-beta.7", laterOut, "--previous \"" + Update_Narrow( onlyNext ) + "\"" ) == 0
 		&& Update_ParseManifest( ReadAll( laterOut + L"\\" + Update_Widen( UPDATE_MANIFEST ) ), &later, &error )
-		&& later.remove.size() == 1 && !removes( later, pk3, NULL ), "a file shipped again is not removed: " + error );
+		&& later.remove.size() == 2 && removes( later, "EternalJK/lmdclient-win-x86_64.pk3", &shipped )
+		&& !removes( later, pk3, NULL ), "a file shipped again is not removed: " + error );
 	require( since( later, pk3, "1.6.2-beta.7" ) && since( later, "base/JoF_Test.pk3", "1.6.2-beta.4" ),
 		"it counts as shipped since it came back, the others since before" );
 	WriteAll( work + L"\\retired-retail.json", retiredJSON( "base/assets0.pk3", retired ) );
