@@ -342,6 +342,9 @@ XDOCS_CVAR_DEF("cg_blood", "Show blood when shot by guns",
 	SETTING("2", "Show blood and gibs")
 )
 
+XDOCS_CVAR_DEF("cg_vehicleRange", "Adjust vehicle camera distance. Positive values move back, negative values move closer. Zero restores the vehicle default.",""
+)
+
 XDOCS_CVAR_DEF("cg_thirdPersonFlagAlpha", "Custom transparency of the CTF flag",""
 )
 

@@ -475,7 +475,7 @@ static void CG_CalcIdealThirdPersonViewLocation(void)
 		if (veh->m_pVehicle &&
 			veh->m_pVehicle->m_pVehicleInfo->cameraOverride)
 		{ //override the range with what the vehicle wants it to be
-			newThirdPersonRange = veh->m_pVehicle->m_pVehicleInfo->cameraRange;
+			newThirdPersonRange = veh->m_pVehicle->m_pVehicleInfo->cameraRange + cg_vehicleRange.value;
 			if ( veh->playerState->hackingTime )
 			{
 				newThirdPersonRange += fabs(((float)veh->playerState->hackingTime)/MAX_STRAFE_TIME) * 100.0f;
@@ -1366,7 +1366,7 @@ static void CG_OffsetFighterView( void )
 		vertOffset = veh->m_pVehicle->m_pVehicleInfo->cameraVertOffset;
 		//NOTE: no yaw offset?
 		pitchOffset = veh->m_pVehicle->m_pVehicleInfo->cameraPitchOffset;
-		range = veh->m_pVehicle->m_pVehicleInfo->cameraRange;
+		range = veh->m_pVehicle->m_pVehicleInfo->cameraRange + cg_vehicleRange.value;
 		if ( veh->playerState->hackingTime )
 		{
 			horzOffset += (((float)veh->playerState->hackingTime)/MAX_STRAFE_TIME) * -80.0f;
