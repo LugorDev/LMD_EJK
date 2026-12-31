@@ -669,7 +669,7 @@ if(BuildMPEngine)
 
 	set(MPEngineSysFiles
 		"${SharedDir}/sdl/sdl_window.cpp"
-		"${SharedDir}/sdl/sdl_icon.h"
+		"${SharedDir}/sdl/lugormodjk_icon.h"
 		"${SharedDir}/sdl/sdl_input.cpp"
 		"${SharedDir}/sdl/sdl_sound.cpp"
 		"${SharedDir}/sys/sys_loadlib.h"
@@ -684,7 +684,7 @@ if(BuildMPEngine)
 
 	if(WIN32)
 		set(MPEngineWin32Files
-			"${MPDir}/win32/icon.ico"
+			"${MPDir}/win32/lugormodjk.ico"
 			"${MPDir}/win32/resource.h"
 			"${MPDir}/win32/openjk.rc"
 			"${SharedDir}/sys/win_manifest.manifest"

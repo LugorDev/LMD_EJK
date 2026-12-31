@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/qcommon.h"
 #include "rd-common/tr_types.h"
 #include "sys/sys_local.h"
-#include "sdl_icon.h"
+#include "lugormodjk_icon.h"
 
 #ifdef MACOS_X
 #include <unistd.h>	// access(), for locating the bundled MoltenVK
