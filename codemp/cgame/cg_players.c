@@ -6400,6 +6400,13 @@ static void CG_EmpowerBodyBlur( centity_t *cent )
 	CG_ForcePushBodyBlurBones(cent, boneNames);
 }
 
+static qboolean CG_ForceEffectsEnabled(void)
+{
+	if (cgs.serverMod == SVMOD_LMD)
+		return (qboolean)(cg_lmdForceEffects.integer != 0);
+	return (qboolean)!(cp_pluginDisable.integer & JAPRO_PLUGIN_NEWFORCEEFFECT);
+}
+
 static int cg_forceAnimFxNextTime[MAX_GENTITIES_EXTENDED];
 static void CG_RunTimedForceAnimFX( centity_t *cent, clientInfo_t *ci )
 {
@@ -6451,7 +6458,7 @@ static void CG_RunTimedForceAnimFX( centity_t *cent, clientInfo_t *ci )
 		return;
 	}
 
-	if (fxType == 3 && !(cp_pluginDisable.integer & JAPRO_PLUGIN_NEWFORCEEFFECT))
+	if (fxType == 3)
 	{
 		mdxaBone_t lHandMatrix;
 		int lHandBolt = -1;
@@ -6478,6 +6485,10 @@ static void CG_RunTimedForceAnimFX( centity_t *cent, clientInfo_t *ci )
 			pos[2] = lHandMatrix.matrix[2][3];
 		}
 
+		else
+		{
+			return;
+		}
 		CG_ForcePushBlur(pos, NULL);
 		cg_forceAnimFxNextTime[entNum] = cg.time;
 		return;
@@ -6518,11 +6529,11 @@ static void CG_RunTimedForceAnimFX( centity_t *cent, clientInfo_t *ci )
 		}
 	}
 
-	if (fxType == 1 && !(cp_pluginDisable.integer & JAPRO_PLUGIN_NEWFORCEEFFECT))
+	if (fxType == 1)
 	{
 		trap->FX_PlayEffectID(cgs.effects.rageFX, pos, dir, -1, -1, qfalse);
 	}
-	else if(!(cp_pluginDisable.integer & JAPRO_PLUGIN_NEWFORCEEFFECT))
+	else
 	{
 		trap->FX_PlayEffectID(cgs.effects.heal2FX, pos, dir, -1, -1, qfalse);
 	}
@@ -13333,7 +13344,7 @@ skipTrail:
 		cent->currentState.trickedentindex4,
 		cg.snap->ps.clientNum);
 
-	if (forceFXVisible)
+	if (forceFXVisible && CG_ForceEffectsEnabled())
 		CG_RunTimedForceAnimFX(cent, ci);
 
 
@@ -13510,8 +13521,9 @@ skipTrail:
 	}
 
 
-	if (cent->currentState.legsAnim == BOTH_CHOKE3 &&
-		!(cp_pluginDisable.integer & JAPRO_PLUGIN_NEWFORCEEFFECT) &&
+	if ((cent->currentState.legsAnim == BOTH_CHOKE3 ||
+		(cgs.serverMod == SVMOD_LMD && cent->currentState.torsoAnim == BOTH_CHOKE3)) &&
+		forceFXVisible && CG_ForceEffectsEnabled() &&
 		!((cg.predictedPlayerState.zoomMode || !cg.renderingThirdPerson) && cent->currentState.number == cg.
 			predictedPlayerState.clientNum))
 	{
@@ -15172,7 +15184,7 @@ stillDoSaber:
 	//can tell it apart from the JM/duel shaders, but it's still very obvious.
 	const qboolean useCombinedProtectAbsorbColor = (qboolean)(
 		cg_spprotabscolor.integer == 1 &&
-		!(cp_pluginDisable.integer & JAPRO_PLUGIN_NEWFORCEEFFECT));
+		CG_ForceEffectsEnabled());
 
 	if ((cent->currentState.forcePowersActive & (1 << FP_PROTECT) && (!(cent->currentState.forcePowersActive & (1 << FP_ABSORB))))
 		|| (cent->currentState.forcePowersActive & (1 << FP_PROTECT) && (cent->currentState.forcePowersActive & (1 << FP_ABSORB)) &&
