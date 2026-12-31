@@ -419,7 +419,7 @@ static snapshotExtended_t *CG_ReadNextSnapshot( void ) {
 
 		// if it succeeded, return
 		if ( r ) {
-			CG_DecodeLugormodSnapshot(cgs.serverMod, &dest->ps);
+			cg.lmdCastPose[dest - cg.activeSnapshots] = CG_DecodeLugormodSnapshot(cgs.serverMod, &dest->ps);
 			if (cg.snap && dest) {
 				snapshotDelta = dest->serverTime - cg.snap->serverTime;
 				commandTimeDelta = dest->ps.commandTime - cg.snap->ps.commandTime;

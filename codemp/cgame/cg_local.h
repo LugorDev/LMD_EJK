@@ -1367,6 +1367,7 @@ Ghoul2 Insert Start
 	int				testModel;
 	// had to be moved so we wouldn't wipe these out with the memset - these have STL in them and shouldn't be cleared that way
 	snapshotExtended_t	activeSnapshots[2];
+	int lmdCastPose[2]; // paired with activeSnapshots, never used for prediction
 /*
 Ghoul2 Insert End
 */

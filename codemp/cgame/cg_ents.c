@@ -4047,7 +4047,20 @@ static void CG_AddPredictedPlayerEntity(void)
 	// Interpolating that state toward nextState again makes the rendered body
 	// drift ahead of the camera, then snap back at every snapshot boundary.
 	cent->interpolate = qfalse;
+	// The server sends other players the pose directly in entityState.
+	// Use its matching hint only while drawing the predicted caster.
+	const int pose = cg.lmdCastPose[cg.snap == &cg.activeSnapshots[1]];
+	const int legs = cent->currentState.legsAnim;
+	const int torso = cent->currentState.torsoAnim;
+	if (pose && cgs.serverMod == SVMOD_LMD && cg.snap->ps.clientNum == cent->currentState.number &&
+		!(cent->currentState.eFlags & (EF_DEAD | EF_FIRING | EF_ALT_FIRING)) && !cent->localAnimIndex) {
+		cent->currentState.torsoAnim = pose;
+		if (pose != BOTH_FORCE_DRAIN_HOLD)
+			cent->currentState.legsAnim = pose;
+	}
 	CG_AddCEntity(cent);
+	cent->currentState.legsAnim = legs;
+	cent->currentState.torsoAnim = torso;
 	cent->interpolate = interpolate;
 	cg_smoothClients.integer = smoothClients;
 }
