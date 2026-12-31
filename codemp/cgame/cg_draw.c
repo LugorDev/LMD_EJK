@@ -8834,6 +8834,30 @@ qboolean staticCrosshairOverride() {
 }
 
 #define MAX_XHAIR_DIST_ACCURACY	20000.0f
+static void CG_DrawShaderTrace(const trace_t *hit, const vec3_t start, const vec3_t end) {
+	vec3_t origin = {0}, angles = {0};
+	clipHandle_t model = 0;
+	const char *name;
+	float width = SMALLCHAR_WIDTH * cgs.widthRatioCoef;
+
+	if (!cgs.shaderTraceAPI || hit->fraction >= 1 || hit->allsolid)
+		return;
+	if (hit->entityNum != ENTITYNUM_WORLD) {
+		centity_t *cent = &cg_entities[hit->entityNum];
+		if (cent->currentState.solid != SOLID_BMODEL)
+			return;
+		model = trap->CM_InlineModel(cent->currentState.modelindex);
+		if (!model)
+			return;
+		VectorCopy(cent->lerpAngles, angles);
+		BG_EvaluateTrajectory(&cent->currentState.pos, cg.physicsTime, origin);
+	}
+	name = trap->TraceShader(start, end, model, origin, angles);
+	if (name && *name)
+		CG_DrawStringExt((SCREEN_WIDTH - strlen(name) * width) / 2, SCREEN_HEIGHT / 2 + 46,
+			name, colorWhite, qtrue, qtrue, width, SMALLCHAR_HEIGHT, 0);
+}
+
 static void CG_ScanForCrosshairEntity( void ) {
 	trace_t		trace;
 	vec3_t		start, end;
@@ -8975,6 +8999,8 @@ static void CG_ScanForCrosshairEntity( void ) {
 						if (((extraTrace.fraction * MAX_XHAIR_DIST_ACCURACY) - Distance(veh->lerpOrigin, cg.refdef.vieworg)) < (trace.fraction * cg.distanceCull))
 						{//this trace hit *something* that's closer than the thing the main trace hit, so use this result instead
 							Com_Memcpy(&trace, &extraTrace, sizeof(trace_t));
+							VectorCopy(cg.refdef.vieworg, start);
+							VectorCopy(extraEnd, end);
 						}
 					}
 				}
@@ -8985,6 +9011,9 @@ static void CG_ScanForCrosshairEntity( void ) {
 	{
 		CG_CrosshairTrace(&trace, start, vec3_origin, vec3_origin, end, ignore, qfalse);
 	}
+
+	if (cg_shaderTrace.integer)
+		CG_DrawShaderTrace(&trace, start, end);
 
 	if (trace.entityNum < CLIENT_SLOTS)
 	{

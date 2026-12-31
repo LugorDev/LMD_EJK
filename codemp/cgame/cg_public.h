@@ -753,6 +753,8 @@ typedef struct cgameImport_s {
 
 	// Append only. Available when cl_lmdSnapshotAPI is 1.
 	qboolean (*GetSnapshotExtended)(int snapshotNumber, snapshotExtended_t *snapshot);
+	// Available when cl_shaderTraceAPI is 1.
+	const char *(*TraceShader)(const vec3_t start, const vec3_t end, clipHandle_t model, const vec3_t origin, const vec3_t angles);
 } cgameImport_t;
 
 typedef struct cgameExport_s {

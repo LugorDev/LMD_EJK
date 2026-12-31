@@ -43,6 +43,7 @@ int			CM_TransformedPointContents( const vec3_t p, clipHandle_t model, const vec
 
 void		CM_BoxTrace ( trace_t *results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask, int capsule );
 void		CM_TransformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask, const vec3_t origin, const vec3_t angles, int capsule );
+const char *CM_TraceShader(const vec3_t start, const vec3_t end, clipHandle_t model, const vec3_t origin, const vec3_t angles);
 
 byte		*CM_ClusterPVS (int cluster);
 

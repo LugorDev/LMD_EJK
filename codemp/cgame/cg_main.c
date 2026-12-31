@@ -3419,6 +3419,8 @@ Ghoul2 Insert End
 		cgs.gameStateExtended = (qboolean)( atoi( extended ) && trap->GetGameStateExtended );
 		trap->Cvar_VariableStringBuffer("cl_lmdSnapshotAPI", extended, sizeof(extended));
 		cgs.snapshotExtended = (qboolean)(!strcmp(extended, "1") && trap->GetSnapshotExtended);
+		trap->Cvar_VariableStringBuffer("cl_shaderTraceAPI", extended, sizeof(extended));
+		cgs.shaderTraceAPI = (qboolean)(!strcmp(extended, "1") && trap->TraceShader);
 	}
 	CG_GetGameState();
 

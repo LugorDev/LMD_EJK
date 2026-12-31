@@ -89,6 +89,7 @@ public:
 };
 
 typedef struct cPatch_s {
+	int shaderNum;
 	int			checkcount;				// to avoid repeated testings
 	int			surfaceFlags;
 	int			contents;
@@ -195,6 +196,7 @@ typedef struct traceWork_s { //rwwRMG - modified
 	float			enterFrac;		// fraction where the ray enters the brush
 	float			leaveFrac;		// fraction where the ray leaves the brush
 	cbrushside_t	*leadside;
+	int hitShader; // one-based so zeroed trace work means no surface
 	cplane_t		*clipplane;
 	bool			startout;
 	bool			getout;

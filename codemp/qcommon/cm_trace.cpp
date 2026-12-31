@@ -441,6 +441,7 @@ void CM_TraceThroughPatch( traceWork_t *tw, trace_t &trace, cPatch_t *patch ) {
 
 	if ( trace.fraction < oldFrac ) {
 		trace.surfaceFlags = patch->surfaceFlags;
+		tw->hitShader = patch->shaderNum + 1;
 		trace.contents = patch->contents;
 	}
 }
@@ -612,6 +613,7 @@ void CM_TraceThroughBrush( traceWork_t *tw, trace_t &trace, cbrush_t *brush, boo
 				trace.fraction = tw->enterFrac;
 				trace.plane = *tw->clipplane;
 				trace.surfaceFlags = cmg.shaders[tw->leadside->shaderNum].surfaceFlags;
+				tw->hitShader = tw->leadside->shaderNum + 1;
 				trace.contents = brush->contents;
 			}
 		}
@@ -1216,7 +1218,7 @@ CM_Trace
 */
 void CM_Trace( trace_t *trace, const vec3_t start, const vec3_t end,
 						  const vec3_t mins, const vec3_t maxs,
-						  clipHandle_t model, const vec3_t origin, int brushmask, int capsule, sphere_t *sphere ) {
+						  clipHandle_t model, const vec3_t origin, int brushmask, int capsule, sphere_t *sphere, const char **shader = nullptr ) {
 	int			i;
 	traceWork_t	tw;
 	vec3_t		offset;
@@ -1439,6 +1441,9 @@ void CM_Trace( trace_t *trace, const vec3_t start, const vec3_t end,
 		}
 	}
 
+	if (shader && tw.hitShader > 0 && tw.hitShader <= local->numShaders && !trace->allsolid)
+		*shader = local->shaders[tw.hitShader - 1].shader;
+
 	// generate endpos from the original, unmodified start/end
 	if ( trace->fraction == 1 ) {
 		VectorCopy (end, trace->endpos);
@@ -1475,10 +1480,10 @@ Handles offseting and rotation of the end points for moving and
 rotating entities
 ==================
 */
-void CM_TransformedBoxTrace( trace_t *trace, const vec3_t start, const vec3_t end,
+static void CM_TransformedTraceInternal( trace_t *trace, const vec3_t start, const vec3_t end,
 						  const vec3_t mins, const vec3_t maxs,
 						  clipHandle_t model, int brushmask,
-						  const vec3_t origin, const vec3_t angles, int capsule ) {
+						  const vec3_t origin, const vec3_t angles, int capsule, const char **shader ) {
 	vec3_t		start_l, end_l;
 	qboolean	rotated;
 	vec3_t		offset;
@@ -1548,7 +1553,7 @@ void CM_TransformedBoxTrace( trace_t *trace, const vec3_t start, const vec3_t en
 	}
 
 	// sweep the box through the model
-	CM_Trace( trace, start_l, end_l, symetricSize[0], symetricSize[1], model, origin, brushmask, capsule, &sphere );
+	CM_Trace( trace, start_l, end_l, symetricSize[0], symetricSize[1], model, origin, brushmask, capsule, &sphere, shader );
 
 	// if the bmodel was rotated and there was a collision
 	if ( rotated && trace->fraction != 1.0 ) {
@@ -1562,6 +1567,21 @@ void CM_TransformedBoxTrace( trace_t *trace, const vec3_t start, const vec3_t en
 	trace->endpos[0] = start[0] + trace->fraction * (end[0] - start[0]);
 	trace->endpos[1] = start[1] + trace->fraction * (end[1] - start[1]);
 	trace->endpos[2] = start[2] + trace->fraction * (end[2] - start[2]);
+
+}
+
+void CM_TransformedBoxTrace( trace_t *trace, const vec3_t start, const vec3_t end,
+	const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask,
+	const vec3_t origin, const vec3_t angles, int capsule ) {
+	CM_TransformedTraceInternal(trace, start, end, mins, maxs, model, brushmask, origin, angles, capsule, nullptr);
+}
+
+const char *CM_TraceShader(const vec3_t start, const vec3_t end, clipHandle_t model, const vec3_t origin, const vec3_t angles) {
+	trace_t trace;
+	const char *shader = nullptr;
+	CM_TransformedTraceInternal(&trace, start, end, vec3_origin, vec3_origin, model,
+		CONTENTS_SOLID | CONTENTS_BODY, origin, angles, 0, &shader);
+	return shader;
 }
 
 /*

@@ -1981,6 +1981,8 @@ void CL_BindCGame( void ) {
 		Cvar_Get( "cl_soundLength", "1", CVAR_ROM, "Sound length query supported by this client (0 = none)" );
 		cgi.GetGameStateExtended				= CL_GetGameStateExtended;
 		cgi.GetSnapshotExtended					= CL_GetSnapshotExtended;
+		cgi.TraceShader = CM_TraceShader;
+		Cvar_Get("cl_shaderTraceAPI", "1", CVAR_ROM, "Crosshair shader lookup");
 		Cvar_Get("cl_lmdSnapshotAPI", "1", CVAR_ROM, "Extended cgame snapshot import");
 		Cvar_Get( "cl_gameStateExtended", "1", CVAR_ROM, "The cgame can read the whole gamestate (GetGameStateExtended), past the stock 16000 characters" );
 

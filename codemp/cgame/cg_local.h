@@ -2211,6 +2211,7 @@ typedef struct cg_staticmodel_s {
 typedef struct cgs_s {
 	gameStateExtended_t	gameState;		// gamestate from server (CG_GetGameState)
 	qboolean		snapshotExtended;
+	qboolean shaderTraceAPI;
 	qboolean		gameStateExtended;	// the engine gives the whole of it (cl_gameStateExtended)
 	glconfig_t		glconfig;			// rendering configuration
 	float			screenXScale;		// derived from glconfig
