@@ -233,7 +233,7 @@ qboolean	WIN_AsyncLoadSafe( void );
 uint8_t ConvertUTF32ToExpectedCharset( uint32_t utf32 );
 
 #if defined(WIN32) && !defined(DEDICATED)
-void Sys_SteamUpdateRichPresence(const char* pchKey, const char* pchValue, qboolean shutdown);
+void Sys_SteamFrame(const char *status);
 #endif
 
 // Vulkan

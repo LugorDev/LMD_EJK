@@ -1378,166 +1378,127 @@ void Sys_NVMLInit(void) {
 }
 #endif
 
-/*
-================
-Sys_SteamInit
-
-Steam initialization is done here.
-In order for Steam to work, two things are needed:
-- steam_api.dll (not included with retail Jedi Academy or Jedi Outcast!)
-- steam_appid.txt (likewise)
-steam_appid.txt is a text file containing either "6020" or "6030".
-These correspond to Jedi Academy and Jedi Outcast, respectively.
-
-Steamworks SDK is required to use the playtime tracking and overlay features
-without launching the app manually through Steam.
-Unfortunately, the SDK does not play nice with copyleft licenses.
-Fortunately! we can invoke the library directly and avoid this entirely,
-provided the end-user has the goods.
-Unfortunately! this is platform specific and so we have to do it here.
-================
-*/
-#define STEAMCLIENT_INTERFACE_VERSION "SteamClient018"
-
-typedef bool(__stdcall* SteamAPIInit_Type)();
-typedef void(__stdcall* SteamAPIShutdown_Type)();
-static SteamAPIInit_Type SteamAPI_Init;
-static SteamAPIShutdown_Type SteamAPI_Shutdown;
-
-typedef bool(__thiscall *SteamAPISetRichPresence_Type)(void *GetFriends, const char *pchKey, const char *pchValue);
-typedef void(__stdcall *SteamAPIClearRichPresence_Type)();
-
-typedef void*(__cdecl *SteamAPISteamClient_Type)();
-typedef __int32(__thiscall *SteamAPI_GetHSteamPipe_Type)();
-typedef __int32(__thiscall *SteamAPI_GetHSteamUser_Type)();
-typedef void*(__thiscall *SteamAPIGetSteamFriends_Type)(void *SteamClient, int hSteamUser, int hSteamPipe, char *InterfaceVersion);
-
-static SteamAPISetRichPresence_Type SteamAPI_SetRichPresence;
-static SteamAPIClearRichPresence_Type SteamAPI_ClearRichPresence;
-
-static SteamAPISteamClient_Type SteamAPI_SteamClient;
-static SteamAPI_GetHSteamPipe_Type SteamAPI_GetSteamPipe;
-static SteamAPI_GetHSteamUser_Type SteamAPI_GetSteamUser;
-static SteamAPIGetSteamFriends_Type SteamAPI_GetSteamFriends;
-
-static qboolean SteamRichPresenceSupported = qfalse;
-static int steamPipe;
-static int steamUser;
-
-static void* gp_steamLibrary = nullptr;
-
-void Sys_SteamInit()
-{
-	if (!Cvar_VariableIntegerValue("com_steamIntegration"))
-	{
-		// Don't do anything if com_steamIntegration is disabled
-		return;
-	}
-
-#ifndef FINAL_BUILD
-	return;
+// Optional Steamworks runtime. Resolve the flat C API (cdecl on Win32)
+// from the executable directory only. Never load a server's mod DLL here.
+#ifndef DEDICATED
+namespace {
+#ifdef _WIN64
+constexpr wchar_t steamDLL[] = L"steam_api64.dll";
+#else
+constexpr wchar_t steamDLL[] = L"steam_api.dll";
 #endif
 
-	// Load the library
-	gp_steamLibrary = Sys_LoadLibrary("steam_api" DLL_EXT);
-	if (!gp_steamLibrary)
-	{
-		Com_Printf(S_COLOR_RED "Steam integration failed: Couldn't find steam_api" DLL_EXT "\n");
+struct SteamRuntime {
+	HMODULE library;
+	void (__cdecl *shutdown)();
+	void (__cdecl *callbacks)();
+	void *friends;
+	bool (__cdecl *setPresence)(void *, const char *, const char *);
+	void (__cdecl *clearPresence)(void *);
+	const char *lastStatus;
+	cvar_t *richPresence;
+};
+SteamRuntime steam = {};
+
+template<typename T>
+T SteamFunction(const char *name) {
+	return reinterpret_cast<T>(GetProcAddress(steam.library, name));
+}
+
+void *SteamFriends() {
+	// Newer runtimes have direct accessors. The older 32/64-bit DLLs
+	// use the SteamClient accessor and require the Friends interface ID.
+	using Accessor = void *(__cdecl *)();
+	using GetHandle = int (__cdecl *)();
+	using GetFriends = void *(__cdecl *)(void *, int, int, const char *);
+	auto direct = SteamFunction<Accessor>("SteamAPI_SteamFriends_v017");
+	if (direct)
+		return direct();
+	auto client = SteamFunction<Accessor>("SteamClient");
+	auto user = SteamFunction<GetHandle>("SteamAPI_GetHSteamUser");
+	auto pipe = SteamFunction<GetHandle>("SteamAPI_GetHSteamPipe");
+	auto friends = SteamFunction<GetFriends>("SteamAPI_ISteamClient_GetISteamFriends");
+	if (!client || !user || !pipe || !friends)
+		return nullptr;
+	void *api = client();
+	const int hUser = user(), hPipe = pipe();
+	if (!api || !hUser || !hPipe)
+		return nullptr;
+	// These methods are shared by both supplied Steamworks runtimes.
+	return friends(api, hUser, hPipe, "SteamFriends015");
+}
+}
+#endif
+
+void Sys_SteamInit() {
+#ifndef DEDICATED
+	if (steam.library || !Cvar_VariableIntegerValue("com_steamIntegration"))
+		return;
+	wchar_t path[MAX_PATH];
+	const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+	if (!length || length >= MAX_PATH)
+		return;
+	wchar_t *name = wcsrchr(path, L'\\');
+	if (!name || (name + 1 - path) + ARRAYSIZE(steamDLL) > MAX_PATH)
+		return;
+	memcpy(name + 1, steamDLL, sizeof(steamDLL));
+	steam.library = LoadLibraryW(path);
+	if (!steam.library) {
+		Com_Printf("Steam: could not load %ls from GameData (Windows error %lu).\n", steamDLL, GetLastError());
 		return;
 	}
 
-	// Load the functions
-	SteamAPI_Init = (SteamAPIInit_Type)Sys_LoadFunction(gp_steamLibrary, "SteamAPI_Init");
-	SteamAPI_Shutdown = (SteamAPIShutdown_Type)Sys_LoadFunction(gp_steamLibrary, "SteamAPI_Shutdown");
-
-	if (!SteamAPI_Shutdown || !SteamAPI_Init)
-	{
-		Com_Printf(S_COLOR_RED "Steam integration failed: Library invalid\n");
-		Sys_UnloadLibrary(gp_steamLibrary);
-		gp_steamLibrary = nullptr;
+	auto init = SteamFunction<bool (__cdecl *)()>("SteamAPI_Init");
+	steam.shutdown = SteamFunction<decltype(steam.shutdown)>("SteamAPI_Shutdown");
+	steam.callbacks = SteamFunction<decltype(steam.callbacks)>("SteamAPI_RunCallbacks");
+	if (!init || !steam.shutdown || !steam.callbacks || !init()) {
+		FreeLibrary(steam.library);
+		steam = {};
+		Com_Printf("Steam: initialization failed. Check Steam is running and steam_appid.txt contains 6020.\n");
 		return;
 	}
 
-	// Finally, call the init function in Steam, which should pop up the overlay if everything went correctly
-	if (!SteamAPI_Init())
-	{
-		Com_Printf(S_COLOR_RED "Steam integration failed: Steam init failed. Ensure steam_appid.txt exists and is valid.\n");
-		Sys_UnloadLibrary(gp_steamLibrary);
-		gp_steamLibrary = nullptr;
+	steam.richPresence = Cvar_Get("com_steamRichPresence", "1", CVAR_ARCHIVE, "Share LMD_EJK activity on Steam");
+	steam.setPresence = SteamFunction<decltype(steam.setPresence)>("SteamAPI_ISteamFriends_SetRichPresence");
+	steam.clearPresence = SteamFunction<decltype(steam.clearPresence)>("SteamAPI_ISteamFriends_ClearRichPresence");
+	if (steam.setPresence && steam.clearPresence)
+		steam.friends = SteamFriends();
+	Com_Printf("Steam: initialized %ls. Rich Presence %s.\n", steamDLL, steam.friends ? "available" : "unavailable");
+#endif
+}
+
+#ifndef DEDICATED
+void Sys_SteamFrame(const char *status) {
+	if (!steam.library)
+		return;
+	steam.callbacks();
+	if (!steam.friends)
+		return;
+	if (!steam.richPresence->integer) {
+		if (steam.lastStatus)
+			steam.clearPresence(steam.friends);
+		steam.lastStatus = nullptr;
 		return;
 	}
-
-	SteamAPI_SetRichPresence = (SteamAPISetRichPresence_Type)Sys_LoadFunction(gp_steamLibrary, "SteamAPI_ISteamFriends_SetRichPresence");
-	SteamAPI_ClearRichPresence = (SteamAPIClearRichPresence_Type)Sys_LoadFunction(gp_steamLibrary, "SteamAPI_ISteamFriends_ClearRichPresence");
-
-	SteamAPI_SteamClient = (SteamAPISteamClient_Type)Sys_LoadFunction(gp_steamLibrary, "SteamClient");
-	SteamAPI_GetSteamPipe = (SteamAPI_GetHSteamPipe_Type)Sys_LoadFunction(gp_steamLibrary, "SteamAPI_GetHSteamPipe");
-	SteamAPI_GetSteamUser = (SteamAPI_GetHSteamUser_Type)Sys_LoadFunction(gp_steamLibrary, "SteamAPI_GetHSteamUser");
-	SteamAPI_GetSteamFriends = (SteamAPIGetSteamFriends_Type)Sys_LoadFunction(gp_steamLibrary, "SteamAPI_ISteamClient_GetISteamFriends");
-
-
-	if (SteamAPI_SteamClient && SteamAPI_GetSteamPipe && SteamAPI_GetSteamUser && SteamAPI_GetSteamFriends && SteamAPI_SetRichPresence && SteamAPI_ClearRichPresence)
-	{
-		return;//dunno....
-		Com_Printf(S_COLOR_GREY "Steam rich presence integration supported.\n");
-		steamPipe = SteamAPI_GetSteamPipe();
-		Com_Printf(S_COLOR_GREY "Got Steam communication pipe %i\n", steamPipe);
-		steamUser = SteamAPI_GetSteamUser();
-		Com_Printf(S_COLOR_GREY "Connected to global Steam user %i\n", steamUser);
-		SteamRichPresenceSupported = qtrue;
-	}
+	// The client passes fixed activity labels, never server-controlled text.
+	if (steam.lastStatus == status)
+		return;
+	steam.lastStatus = status;
+	if (!steam.setPresence(steam.friends, "status", status))
+		Com_Printf("Steam: Rich Presence status was rejected.\n");
 	else
-	{
-		Com_Printf(S_COLOR_RED "Steam rich presence integration not supported by loaded steam_api.dll.\n");
-	}
+		Com_DPrintf("Steam: status updated to %s\n", status);
 }
+#endif
 
-void Sys_SteamUpdateRichPresence(const char* pchKey, const char* pchValue, qboolean shutdown)
-{
-	void *SteamClient = NULL;
-	void *GetFriends = NULL;
-	//void *SteamClient = SteamAPI_SteamClient();
-	//void *GetFriends = SteamAPI_GetSteamFriends(SteamClient);
-
-	if (!SteamRichPresenceSupported)
+void Sys_SteamShutdown() {
+#ifndef DEDICATED
+	if (!steam.library)
 		return;
-
-	SteamClient = SteamAPI_SteamClient();
-	SteamClient;
-	GetFriends = SteamAPI_GetSteamFriends(SteamClient, steamUser, steamPipe, (char *)STEAMCLIENT_INTERFACE_VERSION);
-
-	if (shutdown) {
-		SteamAPI_ClearRichPresence();
-		return;
-	}
-
-	if (!pchKey || !pchKey[0] || !pchValue || !pchValue[0]) {
-		Com_Printf(S_COLOR_RED "Sys_SteamUpdateRichPresence: Tried to update with null perameter!\n");
-		return;
-	}
-
-	if (!SteamAPI_SetRichPresence(GetFriends, pchKey, pchValue))
-	{
-		Com_Printf(S_COLOR_RED "SteamAPI_SetRichPresence Failed?\n");
-	}
-}
-
-/*
-================
-Sys_SteamShutdown
-
-Platform-specific exit code
-================
-*/
-void Sys_SteamShutdown()
-{
-	if (!gp_steamLibrary)
-	{
-		Com_Printf("Skipping Steam integration shutdown...\n");
-		return;
-	}
-
-	SteamAPI_Shutdown();
-	Sys_UnloadLibrary(gp_steamLibrary);
-	gp_steamLibrary = nullptr;
+	if (steam.lastStatus)
+		steam.clearPresence(steam.friends);
+	steam.shutdown();
+	FreeLibrary(steam.library);
+	steam = {};
+#endif
 }

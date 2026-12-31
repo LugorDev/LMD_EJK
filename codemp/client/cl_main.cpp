@@ -3141,6 +3141,20 @@ CL_Frame
 
 ==================
 */
+#ifdef _WIN32
+static const char *CL_SteamActivity(void) {
+	if (cls.state != CA_ACTIVE)
+		return cls.state > CA_DISCONNECTED && cls.state < CA_ACTIVE ? "Connecting" : "Main menu";
+	if (clc.demoplaying)
+		return "Watching a demo";
+	if (com_sv_running->integer)
+		return "Playing offline";
+	if (cl.snap.valid && (cl.snap.ps.pm_type == PM_SPECTATOR || (cl.snap.ps.pm_flags & PMF_FOLLOW)))
+		return "Spectating";
+	return "Playing online";
+}
+#endif
+
 static unsigned int frameCount;
 static float avgFrametime=0.0;
 //extern void SE_CheckForLanguageUpdates(void);
@@ -3284,6 +3298,10 @@ void CL_Frame ( int msec ) {
 		cls.discordUpdateTime = 0;
 		cls.discordInitialized = qfalse;
 	}
+#endif
+
+#ifdef _WIN32
+	Sys_SteamFrame(CL_SteamActivity());
 #endif
 
 	CL_Update_Frame();

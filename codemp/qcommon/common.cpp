@@ -1268,7 +1268,7 @@ void Com_Init( char *commandLine ) {
 		Com_InitHunkMemory();
 
 #ifndef DEDICATED //initialize Steam API here so the cvar doesn't have to be set in the command line
-		Cvar_Get("com_steamIntegration", "1", CVAR_ARCHIVE|CVAR_LATCH, "Enables automatic Steam API integration (requires a steam_api.dll to be in GameData)");
+		Cvar_Get("com_steamIntegration", "1", CVAR_ARCHIVE|CVAR_LATCH, "Enable Steam integration with the matching Steam API DLL in GameData");
 		Sys_SteamInit();
 
 #ifdef NVML
