@@ -266,6 +266,8 @@ typedef struct clientConnection_s {
 	char		serverCommands[MAX_RELIABLE_COMMANDS][MAX_STRING_CHARS];
 
 	// file transfer from server
+	char        httpBase[MAX_STRING_CHARS]; // TaystJK mvhttp / mvhttpurl
+	qboolean    udpDownloads;
 	fileHandle_t download;
 	char		downloadTempName[MAX_OSPATH];
 	char		downloadName[MAX_OSPATH];
@@ -591,6 +593,12 @@ void CL_StartDemoLoop( void );
 void CL_NextDemo( void );
 void CL_ReadDemoMessage( void );
 
+void CL_ReadDownloadServer(const char *info);
+void CL_HTTPStart(void);
+void CL_HTTPFrame(void);
+void CL_HTTPStop(void);
+bool CL_HTTPActive(void);
+void CL_BeginDownloadConfirm(void);
 void CL_InitDownloads(void);
 void CL_NextDownload(void);
 

@@ -704,7 +704,7 @@ void CL_ParseDownload ( msg_t *msg ) {
 	unsigned char data[MAX_MSGLEN];
 	uint16_t block;
 
-	if (!*clc.downloadTempName) {
+	if (!*clc.downloadTempName || clc.downloadWaitingOnUser || CL_HTTPActive()) {
 		Com_Printf("Server sending download, but no download was requested\n");
 		CL_AddReliableCommand("stopdl", qfalse);
 		return;

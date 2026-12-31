@@ -1036,6 +1036,7 @@ void CL_Disconnect( qboolean showMainMenu ) {
 		CL_StopRecord_f ();
 	}
 
+	CL_HTTPStop();
 	if (clc.download) {
 		FS_FCloseFile( clc.download );
 		clc.download = 0;
@@ -1809,6 +1810,11 @@ void CL_BeginDownloadConfirm( void ) {
 				"Remotename: %s\n"
 				"****************************\n", clc.downloadName, cl_downloadName->string);
 
+	if (!cl_allowDownload->integer)
+		Com_Error(ERR_DROP, "Downloads disabled");
+	clc.downloadSize = 0;
+	Cvar_Set("cl_downloadSize", "0");
+	Cvar_Set("cl_downloadCount", "0");
 	clc.downloadBlock = 0; // Starting new file
 	clc.downloadCount = 0;
 	clc.downloadTime = cls.realtime;
@@ -1816,10 +1822,33 @@ void CL_BeginDownloadConfirm( void ) {
 	// Set current time to make sure the module knows the real start time after the delay
 	Cvar_SetValue( "cl_downloadTime", (float) cls.realtime );
 
-	CL_AddReliableCommand( va("download %s", cl_downloadName->string), qfalse );
+	if (clc.httpBase[0]) {
+		CL_HTTPStart();
+	} else if (clc.udpDownloads) {
+		CL_AddReliableCommand( va("download %s", cl_downloadName->string), qfalse );
+	} else {
+		Com_Error(ERR_DROP, "No download transport available");
+	}
+}
+
+static bool CL_ValidDownloadPak(const char *name) {
+	// Referenced paks have exactly one game directory and a .pk3 basename.
+	const char *slash = strchr(name, '/');
+	if (!slash || slash == name || slash[1] == '.' || strchr(slash + 1, '/') ||
+		name[0] == '.' || strstr(name, "..") || strpbrk(name, "\\:?#%\";@") ||
+		!COM_CompareExtension(name, ".pk3"))
+		return false;
+	for (const unsigned char *p = (const unsigned char *)name; *p; ++p)
+		if (*p <= ' ' || *p == 127)
+			return false;
+	return true;
 }
 
 void CL_BeginDownload( const char *localName, const char *remoteName ) {
+	if (!CL_ValidDownloadPak(localName) || !CL_ValidDownloadPak(remoteName) ||
+		strlen(localName) + sizeof(".tmp") > sizeof(clc.downloadTempName) ||
+		strlen(remoteName) >= MAX_CVAR_VALUE_STRING)
+		Com_Error(ERR_DROP, "Invalid pak download name");
 	Q_strncpyz ( clc.downloadName, localName, sizeof(clc.downloadName) );
 	Com_sprintf( clc.downloadTempName, sizeof(clc.downloadTempName), "%s.tmp", localName );
 
@@ -1873,7 +1902,7 @@ void CL_NextDownload(void) {
 		char *zippath = FS_BuildOSPath(Cvar_VariableString("fs_homepath"), clc.downloadName, "");
 		zippath[strlen(zippath)-1] = '\0';
 
-		if(!FS_CompareZipChecksum(zippath))
+		if(!FS_CompareZipChecksum(zippath, cl_downloadName->string))
 			Com_Error(ERR_DROP, "Incorrect checksum for file: %s", clc.downloadName);
 	}
 
@@ -1904,7 +1933,7 @@ void CL_NextDownload(void) {
 			s = localName + strlen(localName); // point at the nul byte
 
 		if (!cl_allowDownload->integer) {
-			Com_Error(ERR_DROP, "UDP Downloads are disabled on your client. (cl_allowDownload is %d)", cl_allowDownload->integer);
+			Com_Error(ERR_DROP, "Downloads are disabled on your client. (cl_allowDownload is %d)", cl_allowDownload->integer);
 			return;
 		}
 		else {
@@ -1931,7 +1960,17 @@ and determine if we need to download them
 =================
 */
 void CL_InitDownloads(void) {
-  char missingfiles[1024];
+	char missingfiles[1024];
+
+	// A replacement gamestate invalidates the previous server pak list.
+	if (CL_HTTPActive()) {
+		CL_HTTPStop();
+		char *path = FS_BuildOSPath(Cvar_VariableString("fs_homepath"), clc.downloadTempName, "");
+		path[strlen(path) - 1] = 0;
+		FS_Remove(path);
+		*clc.downloadTempName = *clc.downloadName = 0;
+		clc.downloadRestart = qfalse;
+	}
 
 	if ( clc.downloadFinished ) {
 		// If we just finished a download with a "donedl" we are getting another gamestate and we would be asked to
@@ -1964,7 +2003,8 @@ void CL_InitDownloads(void) {
 
 		if ( *clc.downloadList ) {
 			const char *serverInfo = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SERVERINFO ];
-			if ( !atoi( Info_ValueForKey( serverInfo, "sv_allowDownload" ) ) ) {
+			clc.udpDownloads = (qboolean)(atoi(Info_ValueForKey(serverInfo, "sv_allowDownload")) != 0);
+			if (!clc.udpDownloads && !clc.httpBase[0]) {
 				// Server doesn't allow downloads — behave as if cl_allowDownload were 0
 				Com_Printf( "\nWARNING: Server does not allow file downloads (sv_allowDownload 0).\nYou might not be able to join the game\nYou are missing required files:\n%s\n", clc.downloadList );
 				CL_DownloadsComplete();
@@ -3112,6 +3152,7 @@ void CL_Frame ( int msec ) {
 		return;
 	}
 
+	CL_HTTPFrame();
 	CL_CheckCvarUpdate();
 
 #ifndef TOURNAMENT_CLIENT
@@ -4676,6 +4717,7 @@ void CL_ServerInfoPacket( netadr_t from, msg_t *msg ) {
 
 	if ((cls.state == CA_CONNECTING || cls.state == CA_CHALLENGING) && NET_CompareAdr(from, clc.serverAddress) && !Cvar_VariableIntegerValue("sv_running"))
 	{
+		CL_ReadDownloadServer(infoString);
 		char *versionStr = NULL;
 
 		switch (prot)
@@ -5670,7 +5712,7 @@ void CL_DrawDownloadRequest( void ) {
 	CL_DrawMenuRect( width, height, width*4, height*2, 6, backgroundColor, borderColor );
 
 	// Header
-	CL_DrawCenterStringAt( centerX, height + 10, "^1[ ^7File Download ^1]", cls.menuFont, scale );
+	CL_DrawCenterStringAt( centerX, height + 10, clc.httpBase[0] ? "^1[ ^7HTTP Download ^1]" : "^1[ ^7UDP Download ^1]", cls.menuFont, scale );
 
 	// File name
 	CL_DrawCenterStringAt( centerX, centerY - (height/2), cl_downloadName->string, cls.menuFont, scale );

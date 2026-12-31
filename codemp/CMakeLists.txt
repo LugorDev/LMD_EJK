@@ -472,6 +472,8 @@ endif(BuildMPEngine OR BuildMPDed)
 
 if(BuildMPEngine)
 	set(MPEngineLibraries ${MPEngineAndDedLibraries})
+	add_subdirectory("${OpenJKLibDir}/mongoose" mongoose)
+	list(APPEND MPEngineLibraries lmd_mongoose)
 	set(MPEngineIncludeDirectories ${MPEngineAndDedIncludeDirectories})
 	set(MPEngineFiles ${MPEngineAndDedFiles})
 	set(MPEngineDefines ${MPSharedDefines})
@@ -583,6 +585,7 @@ if(BuildMPEngine)
 		"${MPDir}/client/cl_lan.cpp"
 		"${MPDir}/client/cl_lan.h"
 		"${MPDir}/client/cl_main.cpp"
+		"${MPDir}/client/cl_http_download.cpp"
 		"${MPDir}/client/cl_net_chan.cpp"
 		"${MPDir}/client/cl_parse.cpp"
 		"${MPDir}/client/cl_scrn.cpp"
@@ -1002,6 +1005,12 @@ install(FILES
 		${CMAKE_CURRENT_BINARY_DIR}/jofclient-assets.pk3
 	DESTINATION "${JKAInstallDir}/EternalJK"
 	COMPONENT ${JKAMPCoreComponent})
+
+if(BuildMPEngine)
+	install(FILES "${OpenJKLibDir}/mongoose/LICENSE"
+		DESTINATION "${JKAInstallDir}/licenses/mongoose"
+		COMPONENT ${JKAMPCoreComponent})
+endif()
 
 if(UseInternalJPEG AND UseTurboJPEG)
 	install(FILES

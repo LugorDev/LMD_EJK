@@ -94,3 +94,41 @@ The server cannot supply arbitrary paths or authorize new downloads. For a pack
 revision, inspect the new PK3 and update the version, size, SHA-512 and menu
 description in the next client release. The primary host is nexilo.org with
 lugormod.com as the fallback for a missing file. The tracker is pt.dogi.us.
+
+## HTTP pak downloads
+
+LMD_EJK supports the TaystJK HTTP download protocol. When joining, the
+client looks for `mvhttp` (a TCP port on the game server) or `mvhttpurl`
+(an HTTP base URL) in that server's info reply. The existing download
+dialog shows HTTP or UDP. `cl_allowDownload 1` enables downloads by default.
+Keep `cl_downloadPrompt 1` for confirmation or set `cl_allowDownload 0`
+to disable both transports.
+
+For LugorDev OpenJK, put these settings in the server configuration before
+the first map loads and make the HTTP port reachable over TCP.
+
+```cfg
+set sv_httpDownloads "1"
+set sv_httpServerPort "18200"
+set sv_allowDownload "1"
+```
+
+For an external mirror, set `sv_httpServerPort "http://example.org/paks/"`
+instead. A referenced `lugormod/example.pk3` must then be served at
+`http://example.org/paks/lugormod/example.pk3`. Use a direct HTTP 200
+response with Content-Length. HTTPS, redirects and chunked responses are
+unsupported. If HTTP fails, the client tries UDP for the rest of the
+connection only when the server advertises `sv_allowDownload 1`.
+
+Only accept files from servers you trust. The pak checksum is checked
+against the game server's list. It does not authenticate the publisher.
+
+### Windows integration test
+
+Run `python tests/http-download/check.py --help` for arguments. Supply a
+retail base directory, a Windows LMD_EJK player ZIP matching the client
+architecture, the new client executable, a LugorDev OpenJK x86 dedicated
+server executable and the x86 Lugormod game DLL. The test uses temporary
+game directories and loopback ports 29487 through 29490. It covers the
+built-in HTTP server, an external mirror, checksum failure, UDP fallback,
+disconnect cleanup, disabled downloads and a UDP-only server.

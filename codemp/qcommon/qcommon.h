@@ -619,7 +619,8 @@ qboolean FS_FileExistsInPaks( const char *qpath );
 qboolean FS_FileExists( const char *file );
 
 char   *FS_BuildOSPath( const char *base, const char *game, const char *qpath );
-qboolean FS_CompareZipChecksum(const char *zipfile);
+qboolean FS_SV_FileExists(const char *file);
+qboolean FS_CompareZipChecksum(const char *zipfile, const char *remoteName);
 
 int		FS_GetFileList(  const char *path, const char *extension, char *listbuf, int bufsize );
 int		FS_GetModList(  char *listbuf, int bufsize );

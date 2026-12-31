@@ -2766,7 +2766,7 @@ FS_GetZipChecksum
 Compares whether the given pak file matches a referenced checksum
 =================
 */
-qboolean FS_CompareZipChecksum(const char *zipfile)
+qboolean FS_CompareZipChecksum(const char *zipfile, const char *remoteName)
 {
 	pack_t *thepak;
 	int index, checksum;
@@ -2781,7 +2781,8 @@ qboolean FS_CompareZipChecksum(const char *zipfile)
 
 	for(index = 0; index < fs_numServerReferencedPaks; index++)
 	{
-		if(checksum == fs_serverReferencedPaks[index])
+		if (checksum == fs_serverReferencedPaks[index] && fs_serverReferencedPakNames[index] &&
+			!FS_FilenameCompare(remoteName, va("%s.pk3", fs_serverReferencedPakNames[index])))
 			return qtrue;
 	}
 
