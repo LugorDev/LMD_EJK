@@ -3135,27 +3135,28 @@ CG_LoadEmojis
 Build the emoji catalogue; shaders are registered when used.
 =================
 */
+static int emojiFirst[256];
+
 static void CG_LoadEmojis(void) {
 	int	emojiExtFNLen, fileCnt, i, inserted = 0;
 	char *holdChar;
-	char emojiExtensionListBuf[2048], emoji[MAX_EMOJI_LENGTH + 4] = { 0 };
+	// Include the list terminator and keep the catalogue scratch space off the stack.
+	static char emojiExtensionListBuf[MAX_LOADABLE_EMOJIS * MAX_QPATH + 2];
+	char emoji[MAX_QPATH];
 
 	//get a list of all the available png files in the emoji folder
 	fileCnt = trap->FS_GetFileList("gfx/emoji", ".png", emojiExtensionListBuf, sizeof(emojiExtensionListBuf));
 
 	memset(emojis, 0, sizeof(emojis));
+	memset(emojiFirst, 0, sizeof(emojiFirst));
 	if (fileCnt < 1) return;
 
 	holdChar = emojiExtensionListBuf;
 	for (i = 0; i < fileCnt; i++, holdChar += emojiExtFNLen + 1) {
 		char *s;
-		emojiExtFNLen = strlen(holdChar);
-
-		//continue to the next emoji if the filename exceeded the maximum length
-		if (emojiExtFNLen + 2 > MAX_EMOJI_LENGTH + 4) {	// account for 6 more characters, file extension and colons.
-			Com_Printf(S_COLOR_YELLOW"WARNING: Emoji [%s] filename exceeded max length of %d \n", holdChar, MAX_EMOJI_LENGTH);
-			continue;
-		}
+		emojiExtFNLen = (int)strlen(holdChar);
+		// Reject paths the renderer cannot address instead of truncating the token.
+		if (emojiExtFNLen <= 4 || emojiExtFNLen + sizeof("gfx/emoji/") > MAX_QPATH) continue;
 
 		//reached max loadable
 		if (inserted >= MAX_LOADABLE_EMOJIS) {
@@ -3177,7 +3178,7 @@ static void CG_LoadEmojis(void) {
 			else {
 				s++;
 				if (*s)
-					(*s) = toupper(*s);
+					(*s) = toupper((unsigned char)*s);
 			}
 		}
 
@@ -3186,7 +3187,11 @@ static void CG_LoadEmojis(void) {
 		//If you want the #>:D emoji that would be ~`D.png
 		Q_strstrip( emoji, "`~!", ":>" );
 
-		//Add emoji name to the list
+		if (!emoji[0]) continue;
+		// One-based links leave zero as the empty bucket after memset.
+		emojis[inserted].length = (int)strlen(emoji);
+		emojis[inserted].next = emojiFirst[(byte)emoji[0]];
+		emojiFirst[(byte)emoji[0]] = inserted + 1;
 		Com_sprintf(emojis[inserted].name, sizeof(emojis[inserted].name), "%s", emoji); //get rid of the the escape chars here and just have it set by the filename for more flexibility
 		Com_sprintf(emojis[inserted].shaderPath, sizeof(emojis[inserted].shaderPath), "gfx/emoji/%s", holdChar);
 
@@ -3202,6 +3207,18 @@ Called after every level change or subsystem restart
 Will perform callbacks to make the loading info screen update.
 =================
 */
+// Prefer the longest matching token, regardless of PK3 enumeration order.
+int CG_MatchEmoji(const char *text) {
+	int best = -1;
+	for (int link = emojiFirst[(byte)*text]; link; link = emojis[link-1].next) {
+		const loadableEmoji_t *entry = &emojis[link-1];
+		if ((best < 0 || entry->length >= emojis[best].length) &&
+			!strncmp(text, entry->name, entry->length))
+			best = link-1;
+	}
+	return best;
+}
+
 qhandle_t CG_EmojiShader(int index) {
 	if (index < 0 || index >= MAX_LOADABLE_EMOJIS || !emojis[index].name[0]) return 0;
 	if (!emojis[index].attempted) {

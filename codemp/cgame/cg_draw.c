@@ -10581,10 +10581,10 @@ void CG_ChatBox_AddString(char *chatStr, qboolean isPrivate)
 		chatLen = 0;
 
 		int r = 0, w = 0;
-		while (chat->string[r])
+		// Reserve space for cutoff color, replacement padding, line break and terminators.
+		while (chat->string[r] && w + replaceLen + 5 < (int)sizeof(emojiStr))
 		{
 			int k;
-			qboolean draw = qfalse;
 
 			if (cg_chatBoxShowCutoff.integer) { //no idea why this needs to be offset by 2 here
 				if (r == (MAX_SAY_TEXT - 2)) { //at the max length of the original JAMP chatbox, insert cutoff color code
@@ -10605,60 +10605,50 @@ void CG_ChatBox_AddString(char *chatStr, qboolean isPrivate)
 				continue; // duo: fix for messages with lots of colors being broken up too early
 			}
 
-			for (k = 0; k < MAX_LOADABLE_EMOJIS; k++) {
-				int nameLen = strlen(emojis[k].name);
-				if (!nameLen)
-					break; //last available item.
+			if (!chat->string[r]) break;
+			k = emojiIndex < MAX_CHATBOX_ITEM_EMOJIS ? CG_MatchEmoji(chat->string+r) : -1;
+			if (k >= 0) {
+				strcpy(&emojiStr[w], replaceChar);
 
-				if (MAX_CHATBOX_ITEM_EMOJIS > emojiIndex && strstr(chat->string+r, emojis[k].name) == chat->string+r)
-				{
-					strcpy(&emojiStr[w], replaceChar);
+				//set the pointer to the emoji graphic
+				chat->emoji[emojiIndex].emoji = CG_EmojiShader(k);
 
-					//set the pointer to the emoji graphic
-					chat->emoji[emojiIndex].emoji = CG_EmojiShader(k);
+				//calculate the offsets
+				char *b = emojiStr + bpoint;
+				if (chat->lines > 0)
+					chat->emoji[emojiIndex].yOffset += ((CHATBOX_FONT_HEIGHT * fontScale) * chat->lines);
 
-					//calculate the offsets
-					char *b = emojiStr + bpoint;
-					if (chat->lines > 0)
-						chat->emoji[emojiIndex].yOffset += ((CHATBOX_FONT_HEIGHT * fontScale) * chat->lines);
-
-					//adjust for various font types
-					switch (cg_newFont.integer) {
-						case 0:
-						default:
-							chat->emoji[emojiIndex].xOffset += 1.6f;
-							chat->emoji[emojiIndex].yOffset += (3.7f * fontScale) + 2;
-							chat->emoji[emojiIndex].yOffset -= chat->lines * fontScale;
-							break;
-						case 1:
-							chat->emoji[emojiIndex].xOffset += 1.2f;
-							chat->emoji[emojiIndex].yOffset += (3.7f * fontScale) + 1;
-							chat->emoji[emojiIndex].yOffset += chat->lines;
-							break;
-						case 2:
-							chat->emoji[emojiIndex].xOffset += 1.2f * fontScale;
-							chat->emoji[emojiIndex].yOffset += (3.7f * fontScale) - 1;
-							chat->emoji[emojiIndex].yOffset -= chat->lines * (6 * fontScale);
-							break;
-					}
-
-					chat->emoji[emojiIndex].xOffset -= 17.0f;
-					chat->emoji[emojiIndex].xOffset *= fontScale;
-					chat->emoji[emojiIndex].xOffset *= cgs.widthRatioCoef;
-					chat->emoji[emojiIndex].xOffset += CG_Text_Width(b, fontScale, fonti);
-
-					//continue reading and writing after the emoji, whitespaces
-					w += replaceLen;
-					r += nameLen;
-
-					emojiIndex++;
-					draw = qtrue;
-
-					break; //now get out of here
+				//adjust for various font types
+				switch (cg_newFont.integer) {
+					case 0:
+					default:
+						chat->emoji[emojiIndex].xOffset += 1.6f;
+						chat->emoji[emojiIndex].yOffset += (3.7f * fontScale) + 2;
+						chat->emoji[emojiIndex].yOffset -= chat->lines * fontScale;
+						break;
+					case 1:
+						chat->emoji[emojiIndex].xOffset += 1.2f;
+						chat->emoji[emojiIndex].yOffset += (3.7f * fontScale) + 1;
+						chat->emoji[emojiIndex].yOffset += chat->lines;
+						break;
+					case 2:
+						chat->emoji[emojiIndex].xOffset += 1.2f * fontScale;
+						chat->emoji[emojiIndex].yOffset += (3.7f * fontScale) - 1;
+						chat->emoji[emojiIndex].yOffset -= chat->lines * (6 * fontScale);
+						break;
 				}
-			}
 
-			if (!draw) {//if we are just a character, copy the character to the new chat string
+				chat->emoji[emojiIndex].xOffset -= 17.0f;
+				chat->emoji[emojiIndex].xOffset *= fontScale;
+				chat->emoji[emojiIndex].xOffset *= cgs.widthRatioCoef;
+				chat->emoji[emojiIndex].xOffset += CG_Text_Width(b, fontScale, fonti);
+
+				//continue reading and writing after the emoji, whitespaces
+				w += replaceLen;
+				r += emojis[k].length;
+
+				emojiIndex++;
+			} else {
 				emojiStr[w++] = chat->string[r++];
 			}
 

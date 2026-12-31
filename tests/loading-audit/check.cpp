@@ -52,7 +52,7 @@ typedef int qhandle_t;
 typedef int qboolean;
 struct fsReadFileIdentity_t { uint64_t generation, container, position, size; uint32_t provider, reserved; };
 enum { qfalse, qtrue, ERR_DROP, TAG_TEMP_WORKSPACE };
-const int MAX_QPATH = 64, MAX_COSMETIC_LENGTH = 32, MAX_EMOJI_LENGTH = 24, MAX_LOADABLE_EMOJIS = 256;
+const int MAX_QPATH = 64, MAX_COSMETIC_LENGTH = 32, MAX_EMOJI_LENGTH = MAX_QPATH, MAX_LOADABLE_EMOJIS = 4096;
 static void Q_strncpyz(char *out, const char *in, size_t length) { std::snprintf(out, length, "%s", in); }
 static void Q_strlwr(char *s) { for (; *s; ++s) *s = char(std::tolower((unsigned char)*s)); }
 static int Q_stricmp(const char *a, const char *b) {
@@ -162,6 +162,7 @@ namespace cosmeticTest {
 #include "cosmetic_types.h"
 static cosmetics_t localCosmetics;
 static loadableEmoji_t emojis[MAX_LOADABLE_EMOJIS];
+static int emojiFirst[256];
 static std::map<std::string, std::vector<std::string>> files;
 static std::map<std::string, int> models, shaders;
 static std::vector<std::string> registrations;
@@ -211,6 +212,19 @@ static void check() {
     CHECK(CG_EmojiShader(1) == 11); size_t count = registrations.size();
     CHECK(CG_EmojiShader(1) == 11 && registrations.size() == count);
     CHECK(CG_EmojiShader(-1) == 0 && CG_EmojiShader(MAX_LOADABLE_EMOJIS) == 0);
+    auto &pack = files["gfx/emoji"];
+    pack = {"!.png", std::string(50, 'x') + ".png", "short.png", "shorter.png"};
+    for (int i = 0; i < MAX_LOADABLE_EMOJIS - 2; ++i)
+        pack.push_back("pack_" + std::to_string(i) + std::string(31, 'x') + ".png");
+    CG_LoadEmojis();
+    CHECK(CG_MatchEmoji("shorter!") == 1 && CG_MatchEmoji("short") == 0);
+    CHECK(CG_MatchEmoji("smile") == -1 && CG_MatchEmoji("") == -1);
+    auto last = pack.back().substr(0, pack.back().size()-4);
+    CHECK(CG_MatchEmoji(last.c_str()) == MAX_LOADABLE_EMOJIS-1);
+    CHECK(registrations.size() == count);
+    pack = {"smile.png"};
+    CG_LoadEmojis();
+    CHECK(CG_MatchEmoji(last.c_str()) == -1 && CG_MatchEmoji("smile") == 0);
     now = 0; CG_LoadingString("first"); CHECK(redraws == 1);
     now = 49; CG_LoadingString("next"); CHECK(redraws == 1 && !std::strcmp(cg.infoScreenText, "next"));
     now = 50; CG_LoadingString("third"); CHECK(redraws == 2);

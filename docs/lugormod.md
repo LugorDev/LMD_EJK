@@ -54,6 +54,12 @@ The client sends a normal `place func_static * origin,...,model,*N,angles,...` w
 
 On t2_trip, hoth2 model `*86` becomes `*166` when hoth2 is the first import. Loading t2_rogue before hoth2 changes it to `*215`. Additional instances of the same imported BSP reuse its range. The browser does not import maps or change server or vanilla client limits. Lighting and curved surfaces are approximate. Complex previews are capped at 8192 triangles.
 
+## Chat emojis
+
+Chat emojis default to on. Use `/cg_chatBoxEmojis 0` to turn them off or `/listEmojis` to list the available codes.
+
+Install a trusted emoji PK3 in `GameData/LugormodJK` and restart the game. Store PNG files directly under `gfx/emoji/` inside the archive. For example, `gfx/emoji/#wave.png` matches `#wave` in chat. The filename stem can use up to 49 bytes. The client lists up to 4096 files and displays up to 64 emojis per message, subject to the server's chat length limit.
+
 ## Force user weapon switching
 
 TaystJK #226 and #230 preserve the Lugormod weapon mask in prediction.

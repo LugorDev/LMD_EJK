@@ -1047,16 +1047,18 @@ typedef struct skulltrail_s {
 
 #define MAX_PREDICTED_EVENTS	16
 
-#define	MAX_EMOJI_LENGTH			24 //max length of the characters between the colons
-#define	MAX_LOADABLE_EMOJIS			256 //max png files it can load
-#define	MAX_CHATBOX_ITEM_EMOJIS		32 //max emojis per chat message
+#define	MAX_EMOJI_LENGTH			MAX_QPATH // decoded name, including terminator
+#define	MAX_LOADABLE_EMOJIS			4096 // matches the filesystem listing limit
+#define	MAX_CHATBOX_ITEM_EMOJIS		64 //max emojis per chat message
 typedef struct loadableEmoji_s
 {
 	char		name[MAX_EMOJI_LENGTH];
 	qhandle_t	emoji;
 	char shaderPath[MAX_QPATH];
+	int length, next;
 	qboolean attempted;
 } loadableEmoji_t;
+int CG_MatchEmoji(const char *text);
 qhandle_t CG_EmojiShader(int index);
 
 loadableEmoji_t emojis[MAX_LOADABLE_EMOJIS];
