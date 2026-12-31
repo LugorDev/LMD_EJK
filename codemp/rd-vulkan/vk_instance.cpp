@@ -233,9 +233,9 @@ static void vk_create_instance( void )
 
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     appInfo.pNext = NULL;
-    appInfo.pApplicationName = "EternalJK";
+    appInfo.pApplicationName = "LugormodJK";
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.pEngineName = "EternalJK native Vulkan";
+    appInfo.pEngineName = "LugormodJK native Vulkan";
     appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
 	const auto enumerateVersion = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
 		qvkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));

@@ -5,7 +5,7 @@ against a stand-in for the engine headers, and checks:
 - that release tags order the way `/update` needs, with betas after the stable
   release they are built on and alpha builds never comparable;
 - the paths an update may write, and the ones it may not, such as configs,
-  folders other than `base/` and `EternalJK/`, and anything outside GameData;
+  folders other than `base/` and `LugormodJK/`, and anything outside GameData;
 - manifests made by `scripts/update/make_update_package.py`: signed with a listed
   key they pass, while changed bytes, an unlisted key, an alpha tag, a mismatched
   channel or platform, a bad or duplicate path and a newer format are refused;

@@ -24,7 +24,7 @@ set(InOpenJK TRUE)
 
 
 # Project name
-set(ProjectName "JoF_EJK" CACHE STRING "Project Name")
+set(ProjectName "LugormodJK" CACHE STRING "Project Name")
 project(${ProjectName})
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -34,17 +34,17 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 # Customizable options
 option(BuildPortableVersion "Build portable version (does not read or write files from your user/home directory" ON)
 
-option(BuildMPEngine "Whether to create projects for the MP client (eternaljk.x86.exe)" ON)
-option(BuildMPRdVanilla "Whether to create projects for the MP default renderer (rd-eternaljk_x86.dll)" ON)
+option(BuildMPEngine "Whether to create projects for the MP client (lugormodjk.x86.exe)" ON)
+option(BuildMPRdVanilla "Whether to create projects for the MP default renderer (rd-lugormodjk_x86.dll)" ON)
 option(BuildMPRdVulkan "Whether to build the native Vulkan renderer from source" ON)
-option(BuildMPDed "Whether to create projects for the MP dedicated server (eternaljkded.exe)" ON)
+option(BuildMPDed "Whether to create projects for the MP dedicated server (lugormodjkded.exe)" ON)
 option(BuildMPGame "Whether to create projects for the MP server-side gamecode (jampgamex86.dll)" ON)
 option(BuildMPCGame "Whether to create projects for the MP clientside gamecode (cgamex86.dll)" ON)
 option(BuildMPUI "Whether to create projects for the MP UI code (uix86.dll)" ON)
 
 option(BuildDiscordRichPresence "Whether to build with Discord Rich Presence integration" ON)
 
-option(BuildMPRend2 "Whether to create projects for the EXPERIMENTAL MP rend2 renderer (rd-rend2-etjk_x86.dll)" ON)
+option(BuildMPRend2 "Whether to create projects for the EXPERIMENTAL MP rend2 renderer (rd-rend2-lugormodjk_x86.dll)" ON)
 
 option(BuildTests "Whether to build automatic unit tests (requires Boost)" OFF)
 
@@ -154,15 +154,15 @@ message(STATUS "Git revision is ${GIT_SHA1}")
 
 
 # Binary names
-set(MPEngine "eternaljk.${Architecture}")
-set(MPVanillaRenderer "rd-eternaljk_${Architecture}")
+set(MPEngine "lugormodjk.${Architecture}")
+set(MPVanillaRenderer "rd-lugormodjk_${Architecture}")
 set(MPVulkanRenderer "rd-vulkan_${Architecture}")
-set(MPDed "eternaljkded.${Architecture}")
+set(MPDed "lugormodjkded.${Architecture}")
 set(MPGame "jampgame${Architecture}")
 set(MPCGame "cgame${Architecture}")
 set(MPUI "ui${Architecture}")
 set(BinsPk3 "lmdclient-win-${Architecture}.pk3")
-set(MPRend2 "rd-rend2-etjk_${Architecture}")
+set(MPRend2 "rd-rend2-lugormodjk_${Architecture}")
 # Library names
 set(MPBotLib "botlib")
 set(SharedLib "shared")
@@ -242,7 +242,7 @@ if(MSVC)
 		file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/" JOF_SOURCE_ROOT)
 		string(REPLACE "\\" "\\\\" JOF_SOURCE_ROOT "${JOF_SOURCE_ROOT}")
 		file(WRITE "${CMAKE_BINARY_DIR}/sourcelink.json"
-			"{\"documents\": {\"${JOF_SOURCE_ROOT}*\":\"https://raw.githubusercontent.com/JediofFreedom/JoF_EJK/${JOF_SOURCELINK_SHA}/*\"}}")
+			"{\"documents\": {\"${JOF_SOURCE_ROOT}*\":\"https://raw.githubusercontent.com/LugorDev/LugormodJK/${JOF_SOURCELINK_SHA}/*\"}}")
 		foreach(kind EXE SHARED MODULE)
 			set(CMAKE_${kind}_LINKER_FLAGS_RELEASE "${CMAKE_${kind}_LINKER_FLAGS_RELEASE} /SOURCELINK:\"${CMAKE_BINARY_DIR}/sourcelink.json\"")
 		endforeach()

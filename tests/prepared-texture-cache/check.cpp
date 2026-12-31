@@ -20,7 +20,7 @@ namespace pathTest {
 typedef int qboolean;
 enum {qfalse, qtrue, MAX_OSPATH = 256};
 static struct { const char *string; } home = {"C:/portable"}, *fs_homepath = &home;
-static const char *fs_gamedir = "EternalJK";
+static const char *fs_gamedir = "LugormodJK";
 static void FS_AssertInitialised() {}
 static const char *FS_BuildOSPath(const char *base, const char *game, const char *file) {
     static std::string result; result = std::string(base) + "/" + game + "/" + file; return result.c_str();
@@ -30,7 +30,7 @@ static void Q_strncpyz(char *out, const char *in, size_t size) { std::snprintf(o
 static void check() {
     char path[256];
     CHECK(FS_GetWritePath("cache/vulkan/a.dat", path, sizeof(path)));
-    CHECK(std::string(path) == "C:/portable/EternalJK/cache/vulkan/a.dat");
+    CHECK(std::string(path) == "C:/portable/LugormodJK/cache/vulkan/a.dat");
     home.string = "D:/user profile"; fs_gamedir = "custommod";
     CHECK(FS_GetWritePath("cache/vulkan/a.dat", path, sizeof(path)));
     CHECK(std::string(path) == "D:/user profile/custommod/cache/vulkan/a.dat");

@@ -7,10 +7,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $BinaryDirectory = (Resolve-Path -LiteralPath $BinaryDirectory).Path
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Use a new output directory for the cold-cache test.' }
-$modDir = Join-Path $OutputDirectory 'EternalJK'
+$modDir = Join-Path $OutputDirectory 'LugormodJK'
 New-Item -ItemType Directory -Path $modDir -Force | Out-Null
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
-Copy-Item "$BinaryDirectory/EternalJK/*.pk3" -Destination $modDir
+Copy-Item "$BinaryDirectory/LugormodJK/*.pk3" -Destination $modDir
 Copy-Item "$BinaryDirectory/*x86_64.dll" -Destination $modDir
 Copy-Item "$GameData/SDL2.x86_64.dll" -Destination $BinaryDirectory
 Set-Content -LiteralPath "$modDir/autoexec.cfg" -Value '' -Encoding ASCII
@@ -36,7 +36,7 @@ foreach ($phase in @('cold', 'warm', 'corrupt', 'disabled')) {
     # in a cfg. Isolated home and +safe preserve the player's normal settings.
     $arguments = "+safe +set fs_loadpakdlls 0 +set fs_basepath `"$GameData`" +set fs_homepath `"$OutputDirectory`" +set fs_portable 0 +set logfile 2 +set cl_renderer rd-vulkan +set cl_rendererFallback 0 +set r_vbo 1 +set r_vbo_models 1 +set r_pipelineCache $cacheEnabled +set r_fullscreen 0 +set r_mode -1 +set r_customwidth 1280 +set r_customheight 720 +set s_useOpenAL 0 +set cg_logChat 0 +set net_port 0 +set cl_asyncMapLoad 0 +set sv_pure 0 +set sv_maxclients 1 +devmap $Map +exec vulkan-smoke.cfg"
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $process = Start-Process "$BinaryDirectory/eternaljk.x86_64.exe" -WorkingDirectory $OutputDirectory -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $process = Start-Process "$BinaryDirectory/lugormodjk.x86_64.exe" -WorkingDirectory $OutputDirectory -ArgumentList $arguments -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(60000)) {
         Stop-Process -Id $process.Id
         throw "Vulkan smoke timed out: $phase"

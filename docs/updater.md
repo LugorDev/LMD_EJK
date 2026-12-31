@@ -3,9 +3,9 @@
 The Windows client can update itself from the GitHub releases, without the player
 downloading anything by hand.
 
-## Publishing LMD_EJK
+## Publishing LugormodJK
 
-Open Actions, select LMD_EJK release, choose Run workflow on master and select
+Open Actions, select LugormodJK release, choose Run workflow on master and select
 stable or beta. Only a manual run on master can publish. The first stable is
 1.0.0. Further stable runs increment the patch number. Beta runs after 1.0.0
 produce 1.0.0-beta.1, 1.0.0-beta.2 and so on without changing GitHub Latest.
@@ -25,11 +25,11 @@ means the check or download failed. With automatic checks off, click
 **CHECK UPDATE** to check and download an available release.
 
 - At start-up the client looks for a newer release. When there is one, the console
-  says `An update is available (LMD_EJK 1.6.2). Type /update to update.`, and says it
+  says `An update is available (LugormodJK 1.6.2). Type /update to update.`, and says it
   again the first time the player is in a match, where the notify lines show it.
 - `/update` downloads the release in the background, checks it and stages it, then
-  says `LMD_EJK 1.6.2 is downloaded. Type /update to restart and install it now, or it
-  installs the next time you start LMD_EJK.` The second `/update` restarts the client.
+  says `LugormodJK 1.6.2 is downloaded. Type /update to restart and install it now, or it
+  installs the next time you start LugormodJK.` The second `/update` restarts the client.
 - An update leaves out the optional pk3s the player chose not to install, or
   removed, such as `base/JoF_Animations.pk3` and `base/JoF_AssetsExtra.pk3`, and
   the console says which ones it left out. The ones that are there are updated, and
@@ -52,9 +52,9 @@ and `windows-x86_64`:
 
 | file | what it is |
 |------|------------|
-| `LMD_EJK-update-<platform>.zip` | the GameData files, paths relative to GameData |
-| `LMD_EJK-update-<platform>.json` | the manifest: tag, channel, platform, the size and SHA-512 of the zip and of every file, the release each file has been shipped since, and the files to remove |
-| `LMD_EJK-update-<platform>.json.sig` | the Ed25519 signature of the manifest |
+| `LugormodJK-update-<platform>.zip` | the GameData files, paths relative to GameData |
+| `LugormodJK-update-<platform>.json` | the manifest: tag, channel, platform, the size and SHA-512 of the zip and of every file, the release each file has been shipped since, and the files to remove |
+| `LugormodJK-update-<platform>.json.sig` | the Ed25519 signature of the manifest |
 
 The release job builds the player archives and uses
 [make_update_package.py](../scripts/update/make_update_package.py) and
@@ -63,11 +63,11 @@ and verify all signed assets before publishing. A missing key fails the job. Win
 archives attach to that same release once both macOS runners finish.
 
 **Finding a release.**
-- Stable: `https://github.com/LugorDev/LMD_EJK/releases/latest/download/LMD_EJK-update-<platform>.json`.
+- Stable: `https://github.com/LugorDev/LugormodJK/releases/latest/download/LugormodJK-update-<platform>.json`.
   GitHub's "latest" release is never a prerelease, and this needs no API call, so
   there is no rate limit.
 - Beta (`betaupdates 1`): one API call,
-  `GET /repos/LugorDev/LMD_EJK/git/matching-refs/tags/<stable>-beta.`, lists
+  `GET /repos/LugorDev/LugormodJK/git/matching-refs/tags/<stable>-beta.`, lists
   the beta tags on top of the newest stable release. The client takes the highest
   one whose release has good update files, trying up to eight: a tag is pushed
   before its release is published, and anyone who can push may push a bogus one. It then offers whichever is newer, that beta or
@@ -84,7 +84,7 @@ the client trusts only what the release signing key signed:
 - that the release is newer than the installed one;
 - the SHA-512 and size of the downloaded zip, and of every file unpacked from it;
 - every path: only `.exe` and `.dll` files beside the client, and `.pk3` files in
-  `base/` and `EternalJK/`. Nothing else is ever written, so not even a signed
+  `base/` and `LugormodJK/`. Nothing else is ever written, so not even a signed
   manifest can drop a config or reach outside the install folder. The third-party
   license texts the install puts in `licenses/` are left out of the update package
   for this reason; they ship in the release downloads.
@@ -96,7 +96,7 @@ them until one lacks the file, and an earlier manifest's own `since` carries the
 run on past the 100 it fetched. A `base/` pk3 that is not installed, with a `since`
 at or before the installed release, is one the player had and left out or removed,
 so `/update` leaves it out too. One newer than the installed release is new to the
-player, so it goes in. The programs, the libraries and the pk3s in `EternalJK/`
+player, so it goes in. The programs, the libraries and the pk3s in `LugormodJK/`
 always go in, since the client needs them. So does every file of a manifest made
 before `since` existed.
 
@@ -109,11 +109,11 @@ in `GameData/lugormod-update/pending/`. The swap happens at the next start, firs
 in `main()`, before anything has a pk3 open: Windows cannot replace a file that is
 in use. Each file is renamed to `<name>.old` and the new one moved into place. If
 any file fails, every one is put back and the old version starts; it is tried again
-at the next start, and dropped after three failures (typically another LMD_EJK window
+at the next start, and dropped after three failures (typically another LugormodJK window
 holding the pk3s). After a swap the client starts the new program with the same
 command line, and the `.old` files are deleted at the following start. A staged
 update older than the running build (one installed by hand meanwhile) is dropped.
-`lugormod-update/lock` keeps two LMD_EJK windows from staging, swapping or cleaning up at the
+`lugormod-update/lock` keeps two LugormodJK windows from staging, swapping or cleaning up at the
 same time. The `.old` files stay while an update is pending, because a swap that
 was stopped needs them.
 
@@ -134,7 +134,7 @@ half of each release.
 **Removing files.** A file an earlier release shipped that a newer one no longer
 has, such as a renamed pk3, would otherwise stay in GameData and keep loading. The
 manifest's `remove` list names each one, with the size and SHA-512 of every version
-LMD_EJK shipped:
+LugormodJK shipped:
 - The client removes a file only if it is still byte for byte one of those
   versions. A file the player changed or replaced stays, and the console says so.
   So do the running program and the retail game's files (`base/assets0-3.pk3`,
@@ -152,7 +152,7 @@ LMD_EJK shipped:
   and earlier) goes in [retired-files.json](../scripts/update/retired-files.json)
   by hand, with the size and SHA-512 of each version from the old release zips.
 
-Files a player added themselves are never touched: only what LMD_EJK itself shipped
+Files a player added themselves are never touched: only what LugormodJK itself shipped
 can be removed.
 
 The manifest is uploaded last, so a release whose files are still going up looks
@@ -189,7 +189,7 @@ workflows that run on `alpha`, where everyone can push: only jobs on the `master
 those run as `master` too.
 
 What the key signs is only as trustworthy as what the build puts in GameData.
-The release workflow omits the optional LMD_EJK downloads.
+The release workflow omits the optional LugormodJK downloads.
 The release jobs build `rd-vulkan` from this repository alongside the engine
 (`BuildMPRdVulkan=ON`), and the updater installs that release's signed files.
 They do not download Sunny's renderer binaries or synchronize his source.
@@ -236,3 +236,12 @@ To try the whole thing in a real client:
    server, and the signature is still required.
 4. Point `fs_cdpath` at a real GameData for the retail assets, so the test
    install needs only the client's own files.
+
+## Compatibility with LMD_EJK through 1.0.4
+
+The Windows workflow signs a separate LMD_EJK update for old clients.
+It stages prefixed packs under EternalJK because older clients only allow
+that folder and base. A launcher under the previous executable name moves
+the staged packs into LugormodJK and opens the renamed client. Keep these
+manifests available for players who skip releases. The new player ZIPs and
+LugormodJK update archives do not include this launcher.

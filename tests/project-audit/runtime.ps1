@@ -22,12 +22,12 @@ $frameCount = $null
 $count = if ($Record) { 1 } else { $Runs }
 foreach ($run in 1..$count) {
     $homePath = Join-Path $OutputDirectory "run-$run"
-    $mod = Join-Path $homePath 'EternalJK'
+    $mod = Join-Path $homePath 'LugormodJK'
     if (Test-Path "$mod/qconsole.log") { throw "Use a fresh output directory: $homePath" }
     New-Item -ItemType Directory -Path "$mod/demos" -Force | Out-Null
     $homePath = (Resolve-Path -LiteralPath $homePath).Path
-    $mod = Join-Path $homePath 'EternalJK'
-    Copy-Item "$binary/EternalJK/*.pk3", "$binary/*x86_64.dll" -Destination $mod
+    $mod = Join-Path $homePath 'LugormodJK'
+    Copy-Item "$binary/LugormodJK/*.pk3", "$binary/*x86_64.dll" -Destination $mod
     Copy-Item "$gameData/SDL2.x86_64.dll" -Destination $binary
     Set-Content "$mod/autoexec.cfg" '' -Encoding ASCII
     if ($SeedVulkanCacheDirectory) {
@@ -68,7 +68,7 @@ foreach ($run in 1..$count) {
     }
     $commands | Set-Content "$mod/runtime.cfg" -Encoding ASCII
     $arguments = "+safe +set fs_loadpakdlls 0 +set fs_basepath `"$gameData`" +set fs_homepath `"$homePath`" +set fs_portable 0 +set logfile 2 +set cl_renderer rd-vulkan +set cl_rendererFallback 0 +set r_vbo 1 +set r_vbo_models 1 +set r_fullscreen 0 +set r_mode -1 +set r_customwidth 1920 +set r_customheight 1080 +set s_useOpenAL 0 +set r_swapInterval 0 +exec runtime.cfg"
-    $process = Start-Process "$binary/eternaljk.x86_64.exe" -WorkingDirectory $homePath -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $process = Start-Process "$binary/lugormodjk.x86_64.exe" -WorkingDirectory $homePath -ArgumentList $arguments -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(120000)) { Stop-Process -Id $process.Id; throw "Runtime check timed out: $homePath" }
     $log = Get-Content "$mod/qconsole.log" -Raw
     $marker = if ($Record) { 'BUSY_DEMO_RECORDED' } else { 'BUSY_DEMO_COMPLETE' }

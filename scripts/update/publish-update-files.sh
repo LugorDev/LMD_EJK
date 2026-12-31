@@ -49,14 +49,14 @@ else
   : > "$WORK/tags"
   : > "$WORK/previous-tags"
   if ! gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-      --jq '.[] | select(.draft | not) | select(any(.assets[]; .name | startswith("LMD_EJK-update-"))) | .tag_name' > "$WORK/tags"; then
+      --jq '.[] | select(.draft | not) | select(any(.assets[]; .name | (startswith("LMD_EJK-update-") or startswith("LugormodJK-update-")))) | .tag_name' > "$WORK/tags"; then
     echo "::warning::could not list the earlier releases, so $TAG removes no files"
   fi
   { grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$' "$WORK/tags" | grep -vxF "$TAG" | head -n "${PREVIOUS_RELEASES:-100}" > "$WORK/previous-tags"; } || true
   while read -r OLD; do
     mkdir -p "$PREVIOUS/$OLD"
     gh release download "$OLD" --repo "$GITHUB_REPOSITORY" --dir "$PREVIOUS/$OLD" \
-      --pattern 'LMD_EJK-update-*.json' --pattern 'LMD_EJK-update-*.json.sig' \
+      --pattern '*-update-*.json' --pattern '*-update-*.json.sig' \
       || echo "::warning::could not fetch the update manifests of $OLD"
   done < "$WORK/previous-tags"
 fi
@@ -66,7 +66,7 @@ for HEX in $(grep -E '^[0-9a-fA-F]{64}$' "$HERE/update-signing-key.pub" | grep -
   openssl pkey -pubin -inform DER -in "$WORK/trusted-$TRUSTED.der" -out "$WORK/trusted-$TRUSTED.pem"
   TRUSTED=$((TRUSTED + 1))
 done
-for MANIFEST in "$PREVIOUS"/*/LMD_EJK-update-*.json; do
+for MANIFEST in "$PREVIOUS"/*/*-update-*.json; do
   [ -f "$MANIFEST" ] || continue
   OLD=$(basename "$(dirname "$MANIFEST")")
   GOOD=
@@ -86,12 +86,18 @@ done
 
 OUT="$WORK/out"
 for PLATFORM in windows-x86 windows-x86_64; do
-  python3 "$HERE/make_update_package.py" --gamedata "$ARTIFACTS/$PLATFORM/GameData" --platform "$PLATFORM" \
-    --tag "$TAG" --channel "$CHANNEL" --commit "${GITHUB_SHA:-}" \
-    --previous "$VERIFIED" --retired "$HERE/retired-files.json" --output "$OUT"
-  MANIFEST="$OUT/LMD_EJK-update-$PLATFORM.json"
-  openssl pkeyutl -sign -rawin -inkey "$KEY" -in "$MANIFEST" -out "$MANIFEST.sig"
-  openssl pkeyutl -verify -rawin -pubin -inkey "$WORK/public.pem" -in "$MANIFEST" -sigfile "$MANIFEST.sig"
+  for prefix in LugormodJK LMD_EJK; do
+    extra=()
+    if [ "$prefix" = LMD_EJK ]; then
+      extra=(--legacy-launcher "$ARTIFACTS/$PLATFORM/lugormodjk-bridge.exe")
+    fi
+    python3 "$HERE/make_update_package.py" --gamedata "$ARTIFACTS/$PLATFORM/GameData" --platform "$PLATFORM" \
+      --tag "$TAG" --channel "$CHANNEL" --commit "${GITHUB_SHA:-}" \
+      --previous "$VERIFIED" --retired "$HERE/retired-files.json" --output "$OUT" "${extra[@]}"
+    MANIFEST="$OUT/${prefix}-update-$PLATFORM.json"
+    openssl pkeyutl -sign -rawin -inkey "$KEY" -in "$MANIFEST" -out "$MANIFEST.sig"
+    openssl pkeyutl -verify -rawin -pubin -inkey "$WORK/public.pem" -in "$MANIFEST" -sigfile "$MANIFEST.sig"
+  done
 done
 
 if [ -n "${DRY_RUN:-}" ]; then

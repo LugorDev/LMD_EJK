@@ -8,7 +8,7 @@ enum { FS_GENERAL_REF = 1, FS_CGAME_REF = 2, FS_UI_REF = 4, ERR_FATAL, CA_ACTIVE
 const int MAX_FILEHASH_SIZE = 1024;
 const char PATH_SEP = '/';
 #define Q3CONFIG_AUTO "autoexec.cfg"
-#define Q3CONFIG_CFG "eternaljk.cfg"
+#define Q3CONFIG_CFG "lugormodjk.cfg"
 struct Entry { char name[MAX_QPATH]; int len, pos; Entry *next; };
 struct Pack { int hashSize; Entry **hashTable; int referenced; char pakFilename[256]; unzFile handle; bool pure; uint64_t sourceIdentity; int checksum; };
 struct Directory { char path[512], gamedir[2]; };

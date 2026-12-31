@@ -76,10 +76,10 @@ static void Sys_CrashDumpBasePath( char *out, size_t outSize )
 	strftime( timeStr, sizeof( timeStr ), "%Y-%m-%d_%H-%M-%S", localtime( &rawtime ) );
 
 	// Sys_DefaultHomePath() returns NULL in portable builds (fs_portable /
-	// _PORTABLE_VERSION) - fall back to the EternalJK mod folder next to the
-	// binary (<install path>/EternalJK) so we always have somewhere valid,
-	// and consistent with the non-portable EternalJK home folder, to write
-	// the dump. Always EternalJK, not fs_game: crash dumps aren't
+	// _PORTABLE_VERSION) - fall back to the LugormodJK mod folder next to the
+	// binary (<install path>/LugormodJK) so we always have somewhere valid,
+	// and consistent with the non-portable LugormodJK home folder, to write
+	// the dump. Always LugormodJK, not fs_game: crash dumps aren't
 	// mod-specific, and fs_game is a server-controlled value we'd rather
 	// not fold into a filesystem path we're about to write to.
 	char *base = Sys_DefaultHomePath();
@@ -210,7 +210,7 @@ static void Sys_CrashDumpModules( FILE *fp )
 
 // Writes a text stack trace of the crashing thread. Frames resolve to
 // function (file:line) when a matching .pdb is available, and otherwise to
-// module+offset (e.g. eternaljk.x86_64.exe+0x3f21a8).
+// module+offset (e.g. lugormodjk.x86_64.exe+0x3f21a8).
 static void Sys_CrashDumpStackTrace( FILE *fp, DbgHelpApi *dbghelp, EXCEPTION_POINTERS *info )
 {
 	HANDLE process = GetCurrentProcess();
@@ -281,7 +281,7 @@ static void Sys_CrashDumpStackTrace( FILE *fp, DbgHelpApi *dbghelp, EXCEPTION_PO
 		{
 			// Release builds ship without a PDB, so SymFromAddr
 			// fails here on every frame - fall back to
-			// module+offset (e.g. eternaljk.x86_64.exe+0x3f21a8)
+			// module+offset (e.g. lugormodjk.x86_64.exe+0x3f21a8)
 			// so the address is still something that can be
 			// rebased and looked up against the matching build.
 			IMAGEHLP_MODULE64 moduleInfo = {};
@@ -332,7 +332,7 @@ static LONG WINAPI Sys_CrashHandler( EXCEPTION_POINTERS *info )
 		// never reach fclose(), and a buffered file would be left empty.
 		setvbuf( fp, NULL, _IONBF, 0 );
 
-		fprintf( fp, "JoF EternalJK crash dump\n" );
+		fprintf( fp, "JoF LugormodJK crash dump\n" );
 		fprintf( fp, "Version: %s (%s@%s)\n", JOFVERSION, JOF_GIT_BRANCH, JOF_COMMIT_SHA_SHORT );
 		fprintf( fp, "Built: %s %s\n", __DATE__, __TIME__ );
 		fprintf( fp, "Exception code: 0x%08lX at address %p\n",
@@ -363,22 +363,22 @@ static LONG WINAPI Sys_CrashHandler( EXCEPTION_POINTERS *info )
 	if ( wroteMiniDump && wroteLog )
 	{
 		Com_sprintf( message, sizeof( message ),
-			"JoF EternalJK has crashed.\n\nCrash files were written to:\n%s\n%s\n\n"
+			"JoF LugormodJK has crashed.\n\nCrash files were written to:\n%s\n%s\n\n"
 			"Please send both files when reporting the issue.", dumpPath, logPath );
 	}
 	else if ( wroteMiniDump || wroteLog )
 	{
 		Com_sprintf( message, sizeof( message ),
-			"JoF EternalJK has crashed.\n\nA crash file was written to:\n%s\n\n"
+			"JoF LugormodJK has crashed.\n\nA crash file was written to:\n%s\n\n"
 			"Please send this file when reporting the issue.", wroteMiniDump ? dumpPath : logPath );
 	}
 	else
 	{
 		Com_sprintf( message, sizeof( message ),
-			"JoF EternalJK has crashed, and the crash files could not be written to:\n%s\n\n"
+			"JoF LugormodJK has crashed, and the crash files could not be written to:\n%s\n\n"
 			"Please report the issue and mention this.", basePath );
 	}
-	MessageBoxA( NULL, message, "JoF EternalJK - Crash", MB_OK | MB_ICONERROR );
+	MessageBoxA( NULL, message, "JoF LugormodJK - Crash", MB_OK | MB_ICONERROR );
 #endif
 
 	return EXCEPTION_EXECUTE_HANDLER;
@@ -464,7 +464,7 @@ static void Sys_CrashHandler( int sig, siginfo_t *info, void *ucontext )
 	{
 		char header[512];
 		int len = snprintf( header, sizeof( header ),
-			"JoF EternalJK crash dump\nVersion: %s (%s@%s)\nBuilt: %s %s\nSignal: %d (%s)\nFaulting address: %p\n\n",
+			"JoF LugormodJK crash dump\nVersion: %s (%s@%s)\nBuilt: %s %s\nSignal: %d (%s)\nFaulting address: %p\n\n",
 			JOFVERSION, JOF_GIT_BRANCH, JOF_COMMIT_SHA_SHORT,
 			__DATE__, __TIME__, sig, strsignal( sig ), info ? info->si_addr : NULL );
 		if ( len > 0 )

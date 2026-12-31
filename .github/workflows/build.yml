@@ -1,4 +1,4 @@
-name: LMD_EJK release
+name: LugormodJK release
 on:
   workflow_dispatch:
     inputs:
@@ -93,6 +93,10 @@ jobs:
         shell: bash
         run: cmake --install . --config Release
 
+      - name: Include compatibility launcher for the legacy updater only
+        shell: bash
+        run: cp build/Release/lugormodjk-bridge.exe build/bin/
+
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
@@ -182,13 +186,13 @@ jobs:
       - name: Create binary archive
         working-directory: ${{ github.workspace }}/install/JediAcademy
         shell: bash
-        run: tar -czvf ${{ github.workspace }}/LMD_EJK-linux-${{ matrix.arch }}.tar.gz *
+        run: tar -czvf ${{ github.workspace }}/LugormodJK-linux-${{ matrix.arch }}.tar.gz *
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
-          path: ${{ github.workspace }}/LMD_EJK-linux-${{ matrix.arch }}.tar.gz
+          path: ${{ github.workspace }}/LugormodJK-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
   macos:
@@ -281,14 +285,14 @@ jobs:
         working-directory: ${{ github.workspace }}/install/JediAcademy
         shell: bash
         run: |
-          chmod +x eternaljk.${{ matrix.arch }}.app/Contents/MacOS/eternaljk.${{ matrix.arch }}
-          tar -czvf ${{ github.workspace }}/LMD_EJK-macos-${{ matrix.arch }}.tar.gz *
+          chmod +x lugormodjk.${{ matrix.arch }}.app/Contents/MacOS/lugormodjk.${{ matrix.arch }}
+          tar -czvf ${{ github.workspace }}/LugormodJK-macos-${{ matrix.arch }}.tar.gz *
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
-          path: ${{ github.workspace }}/LMD_EJK-macos-${{ matrix.arch }}.tar.gz
+          path: ${{ github.workspace }}/LugormodJK-macos-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
   publish:
@@ -313,12 +317,12 @@ jobs:
         run: |
           mkdir dist
           for arch in x86 x86_64; do
-            (cd "artifacts/windows-$arch" && zip -qr "../../dist/LMD_EJK-windows-$arch.zip" GameData)
+            (cd "artifacts/windows-$arch" && zip -qr "../../dist/LugormodJK-windows-$arch.zip" GameData)
             if [ -d "artifacts/windows-$arch-symbols" ]; then
-              (cd "artifacts/windows-$arch-symbols" && zip -qr "../../dist/LMD_EJK-windows-$arch-symbols.zip" .)
+              (cd "artifacts/windows-$arch-symbols" && zip -qr "../../dist/LugormodJK-windows-$arch-symbols.zip" .)
             fi
           done
-          cp artifacts/linux-*/LMD_EJK-*.tar.gz dist/
+          cp artifacts/linux-*/LugormodJK-*.tar.gz dist/
       - name: Sign and verify both Windows packages
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -327,16 +331,16 @@ jobs:
           : "${UPDATE_SIGNING_KEY:?Set the signing key in release-signing}"
           bash scripts/update/publish-update-files.sh "$VERSION" "$CHANNEL" artifacts
           for arch in x86 x86_64; do
-            unzip -tq "dist/LMD_EJK-update-windows-$arch.zip"
-            test -s "dist/LMD_EJK-update-windows-$arch.json.sig"
+            unzip -tq "dist/LugormodJK-update-windows-$arch.zip"
+            test -s "dist/LugormodJK-update-windows-$arch.json.sig"
           done
       - name: Publish completed release
         run: |
           if gh release view "$VERSION" >/dev/null 2>&1; then exit 1; fi
           flags=(--latest)
           if [[ "$CHANNEL" == beta ]]; then flags=(--prerelease --latest=false); fi
-          gh release create "$VERSION" --target "$GITHUB_SHA" --title "LMD_EJK $VERSION" "${flags[@]}" \
-            --notes "For Windows, download LMD_EJK-windows-x86.zip or LMD_EJK-windows-x86_64.zip and extract it into your Jedi Academy folder. The update files are for the in-game /update command. Beta updates require /betaupdates 1." dist/*
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "LugormodJK $VERSION" "${flags[@]}" \
+            --notes "For Windows, download LugormodJK-windows-x86.zip or LugormodJK-windows-x86_64.zip and extract it into your Jedi Academy folder. The update files are for the in-game /update command. Beta updates require /betaupdates 1." dist/*
 
   attach-macos:
     needs: [version, macos, publish]
@@ -353,4 +357,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" macos/*/LMD_EJK-macos-*.tar.gz
+          gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" macos/*/LugormodJK-macos-*.tar.gz

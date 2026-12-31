@@ -23,12 +23,12 @@ $GameData = (Resolve-Path -LiteralPath $GameData).Path
 $results = @()
 foreach ($run in 1..$Runs) {
     $runHome = Join-Path $OutputDirectory "run-$run"
-    $mod = Join-Path $runHome 'EternalJK'
+    $mod = Join-Path $runHome 'LugormodJK'
     if (Test-Path "$mod/qconsole.log") { throw "Use a fresh output directory: $runHome" }
     New-Item -ItemType Directory -Path $mod -Force | Out-Null
     $runHome = (Resolve-Path -LiteralPath $runHome).Path
-    $mod = Join-Path $runHome 'EternalJK'
-    Copy-Item "$BinaryDirectory/EternalJK/*.pk3", "$BinaryDirectory/*x86_64.dll" -Destination $mod
+    $mod = Join-Path $runHome 'LugormodJK'
+    Copy-Item "$BinaryDirectory/LugormodJK/*.pk3", "$BinaryDirectory/*x86_64.dll" -Destination $mod
     Copy-Item "$GameData/SDL2.x86_64.dll" -Destination $BinaryDirectory
     if ($SeedVulkanCacheDirectory) {
         $cache = Join-Path $mod 'cache/vulkan'
@@ -52,7 +52,7 @@ foreach ($run in 1..$Runs) {
     if ($ZipCatalogFast -ge 0) { $arguments = "+set fs_zipCatalogFast $ZipCatalogFast $arguments" }
     $arguments = "+set r_textureWorkerPrepare $WorkerPrepare +set fs_lookupIndex $FilesystemIndex +set ui_lazyPlayerSpecies $LazyPlayerSpecies $arguments"
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $process = Start-Process "$BinaryDirectory/eternaljk.x86_64.exe" -WorkingDirectory $runHome -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $process = Start-Process "$BinaryDirectory/lugormodjk.x86_64.exe" -WorkingDirectory $runHome -ArgumentList $arguments -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(45000)) { Stop-Process -Id $process.Id; throw "Audit client timed out: $runHome" }
     $timer.Stop()
     $log = Get-Content "$mod/qconsole.log" -Raw

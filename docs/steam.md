@@ -1,13 +1,14 @@
 # Steam on Windows
 
-Start Steam before launching LMD_EJK. For a direct launch, put
-`steam_appid.txt` containing `6020` next to the executable in GameData,
-and launch from that directory. Use the matching Valve runtime.
+Start Steam before launching LugormodJK. Direct launches supply Jedi Academy
+App ID 6020 during Steam initialization if the launcher did not set it.
+Version 1.0.4 and earlier require steam_appid.txt containing 6020 in
+GameData for direct launches. Use the matching Valve runtime.
 
 | Executable | Library |
 | --- | --- |
-| eternaljk.x86.exe | steam_api.dll |
-| eternaljk.x86_64.exe | steam_api64.dll |
+| lugormodjk.x86.exe | steam_api.dll |
+| lugormodjk.x86_64.exe | steam_api64.dll |
 
 The client runs without these files. Set `/com_steamIntegration 0` and
 restart to disable Steam. Use `/com_steamRichPresence 0` to clear the
@@ -29,7 +30,7 @@ for each Windows player archive. The script checks the signature, machine
 type and App ID before adding the matching files to a new ZIP.
 
 ```powershell
-./scripts/steam/package.ps1 -PlayerZip ./LMD_EJK-windows-x86_64.zip -RuntimeDirectory C:\SteamRuntime -OutputZip ./LMD_EJK-Steam-x86_64.zip
+./scripts/steam/package.ps1 -PlayerZip ./LugormodJK-windows-x86_64.zip -RuntimeDirectory C:\SteamRuntime -OutputZip ./LugormodJK-Steam-x86_64.zip
 ```
 
 The regular public release and updater workflows do not include these

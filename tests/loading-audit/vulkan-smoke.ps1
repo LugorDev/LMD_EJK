@@ -17,12 +17,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $binary = (Resolve-Path -LiteralPath $BinaryDirectory).Path
 $gameData = (Resolve-Path -LiteralPath $GameData).Path
-$mod = Join-Path $OutputDirectory 'EternalJK'
+$mod = Join-Path $OutputDirectory 'LugormodJK'
 if ((Test-Path "$mod/qconsole.log") -or (Test-Path "$OutputDirectory/validation.log")) { throw 'Use a fresh output directory.' }
 New-Item -ItemType Directory -Path $mod -Force | Out-Null
 $runHome = (Resolve-Path -LiteralPath $OutputDirectory).Path
-$mod = Join-Path $runHome 'EternalJK'
-Copy-Item "$binary/EternalJK/*.pk3", "$binary/*x86_64.dll" -Destination $mod
+$mod = Join-Path $runHome 'LugormodJK'
+Copy-Item "$binary/LugormodJK/*.pk3", "$binary/*x86_64.dll" -Destination $mod
 Set-Content "$mod/autoexec.cfg" '' -Encoding ASCII
 @('set com_maxfps 125', 'set com_maxfpsUnfocused 125', 'set com_maxfpsMinimized 125',
   'set cg_logChat 0', 'set cl_asyncMapLoad 0', 'set net_port 0', 'set sv_pure 0', 'set sv_maxclients 1',
@@ -57,7 +57,7 @@ try {
             [Environment]::SetEnvironmentVariable($setting.Key, $setting.Value, 'Process')
         }
     }
-    $process = Start-Process "$binary/eternaljk.x86_64.exe" -WorkingDirectory $runHome -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $process = Start-Process "$binary/lugormodjk.x86_64.exe" -WorkingDirectory $runHome -ArgumentList $arguments -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(120000)) { Stop-Process -Id $process.Id; throw 'GPU smoke test timed out.' }
     $log = Get-Content "$mod/qconsole.log" -Raw
     if ($process.ExitCode -ne 0 -or -not $log.Contains('AUDIT_GPU_COMPLETE') -or

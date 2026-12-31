@@ -14,8 +14,8 @@ if (Test-Path -LiteralPath $out) { throw "Use a new output directory: $out" }
 $snapshot = Join-Path $out 'bin'
 $serverHome = Join-Path $out 'server'
 $observerHome = Join-Path $out 'observer'
-$serverMod = Join-Path $serverHome 'EternalJK'
-$observerMod = Join-Path $observerHome 'EternalJK'
+$serverMod = Join-Path $serverHome 'LugormodJK'
+$observerMod = Join-Path $observerHome 'LugormodJK'
 foreach ($path in @($snapshot,$serverMod,$observerMod)) { New-Item -ItemType Directory -Path $path -Force | Out-Null }
 $owned = @()
 $reservation = $null
@@ -52,7 +52,7 @@ function Write-Manifest {
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'owned-processes.json') -Encoding UTF8
 }
 try {
-    foreach ($name in @('eternaljkded.x86_64.exe','eternaljk.x86_64.exe')) {
+    foreach ($name in @('lugormodjkded.x86_64.exe','lugormodjk.x86_64.exe')) {
         Copy-Item -LiteralPath (Join-Path $binary $name) -Destination $snapshot
     }
     foreach ($dll in Get-ChildItem -LiteralPath $binary -Filter '*x86_64.dll' -File) {
@@ -66,12 +66,12 @@ try {
     foreach ($name in @('jampgamex86_64.dll','cgamex86_64.dll','uix86_64.dll','rd-vulkan_x86_64.dll')) {
         if (-not (Test-Path -LiteralPath (Join-Path $snapshot $name))) { throw "Missing binary: $name" }
     }
-    $packages = @(Get-ChildItem -LiteralPath (Join-Path $binary 'EternalJK') -Filter '*.pk3' -File)
+    $packages = @(Get-ChildItem -LiteralPath (Join-Path $binary 'LugormodJK') -Filter '*.pk3' -File)
     if (-not $packages.Count) { throw 'Expected build-matched mod assets.' }
     foreach ($mod in @($serverMod,$observerMod)) {
         foreach ($pak in $packages) { Copy-Item -LiteralPath $pak.FullName -Destination $mod }
         foreach ($dll in Get-ChildItem -LiteralPath $snapshot -Filter '*x86_64.dll' -File) { Copy-Item -LiteralPath $dll.FullName -Destination $mod }
-        foreach ($cfg in @('autoexec.cfg','eternaljk.cfg','jampconfig.cfg')) { Set-Content -LiteralPath (Join-Path $mod $cfg) -Value '' -Encoding ASCII }
+        foreach ($cfg in @('autoexec.cfg','lugormodjk.cfg','jampconfig.cfg')) { Set-Content -LiteralPath (Join-Path $mod $cfg) -Value '' -Encoding ASCII }
     }
     $reservation = [Net.Sockets.Socket]::new([Net.Sockets.AddressFamily]::InterNetwork,[Net.Sockets.SocketType]::Dgram,[Net.Sockets.ProtocolType]::Udp)
     $reservation.ExclusiveAddressUse = $true
@@ -98,7 +98,7 @@ try {
         'set active24_poll "wait 125; exec active24-observer-control.cfg"','vstr active24_poll') |
         Set-Content -LiteralPath (Join-Path $observerMod 'active24-observer.cfg') -Encoding ASCII
     $masterArgs = (1..5 | ForEach-Object {"+set sv_master$_ `"`""}) -join ' '
-    $baseArgs = "+safe +set fs_loadpakdlls 0 +set fs_basepath `"$gameData`" +set fs_game EternalJK +set fs_portable 0 +set logfile 2 +set net_enabled 1 +set net_ip 127.0.0.1 +set net_socksEnabled 0 +set sv_allowDownload 0 $masterArgs"
+    $baseArgs = "+safe +set fs_loadpakdlls 0 +set fs_basepath `"$gameData`" +set fs_game LugormodJK +set fs_portable 0 +set logfile 2 +set net_enabled 1 +set net_ip 127.0.0.1 +set net_socksEnabled 0 +set sv_allowDownload 0 $masterArgs"
     $serverArgs = "$baseArgs +set fs_homepath `"$serverHome`" +set dedicated 1 +set net_port $serverPort +set sv_runtimeProfile 1 +exec active24-server.cfg"
     $observerArgs = "$baseArgs +set fs_homepath `"$observerHome`" +set net_port 0 +set cl_updateCheck 0 +set cl_motd 0 +set cl_discordRichPresence 0 +set com_steamIntegration 0 +set cl_allowDownload 0 +set cl_renderer rd-vulkan +set cl_rendererFallback 0 +set r_fullscreen 0 +set r_mode -1 +set r_customwidth 640 +set r_customheight 480 +set r_swapInterval 0 +set s_useOpenAL 0 +exec active24-observer.cfg"
     $hashes=@(Get-ChildItem -LiteralPath $snapshot -File | ForEach-Object {[pscustomobject]@{Name=$_.Name;SHA256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})
@@ -109,7 +109,7 @@ try {
     if ($PrepareOnly) { $plan; return }
     $reservation.Dispose();$reservation=$null
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $server = Start-Process -FilePath (Join-Path $snapshot 'eternaljkded.x86_64.exe') -WorkingDirectory $serverHome -ArgumentList $serverArgs -WindowStyle Hidden -PassThru
+    $server = Start-Process -FilePath (Join-Path $snapshot 'lugormodjkded.x86_64.exe') -WorkingDirectory $serverHome -ArgumentList $serverArgs -WindowStyle Hidden -PassThru
     $owned += $server;Write-Manifest
     $observer=$null;$serverLogPath=Join-Path $serverMod 'qconsole.log';$observerLogPath=Join-Path $observerMod 'qconsole.log'
     $endpointChecked=$false;$startSeconds=$null;$endSeconds=$null;$readySeconds=$null;$finishRequested=$false
@@ -123,7 +123,7 @@ try {
                 ($endpoints | Where-Object {$_.LocalAddress -ne '127.0.0.1'})) { throw 'Unexpected server UDP binding.' }
             $endpoints | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $out 'server-endpoints.json') -Encoding UTF8
             $endpointChecked=$true
-            $observer = Start-Process -FilePath (Join-Path $snapshot 'eternaljk.x86_64.exe') -WorkingDirectory $observerHome -ArgumentList $observerArgs -WindowStyle Hidden -PassThru
+            $observer = Start-Process -FilePath (Join-Path $snapshot 'lugormodjk.x86_64.exe') -WorkingDirectory $observerHome -ArgumentList $observerArgs -WindowStyle Hidden -PassThru
             $owned += $observer;Write-Manifest
         }
         if ($null -eq $readySeconds -and $observerLog.Contains('ACTIVE24_OBSERVER_READY')) {

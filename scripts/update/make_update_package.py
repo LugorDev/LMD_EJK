@@ -27,7 +27,7 @@ from pathlib import Path
 
 # The files the client agrees to install (Update_ValidPath in cl_update.cpp):
 # programs and libraries beside it, and pk3s in base/ and EternalJK/.
-INSTALLABLE = re.compile(r"(?:(?:base|EternalJK)/[A-Za-z0-9_.-]+\.pk3|[A-Za-z0-9_.-]+\.(?:exe|dll))", re.IGNORECASE)
+INSTALLABLE = re.compile(r"(?:(?:base|EternalJK|LugormodJK)/[A-Za-z0-9_.-]+\.pk3|[A-Za-z0-9_.-]+\.(?:exe|dll))", re.IGNORECASE)
 # The GameData folder the install puts third-party license texts in.
 LICENSES_DIR = "licenses"
 # Retail game files the client never removes (Update_RetailFile).
@@ -69,7 +69,12 @@ def earlier_manifests(previous, platform):
     """[(source, manifest)] of the earlier releases' manifests in previous, <tag>/LMD_EJK-update-<platform>.json."""
     manifests = []
     if previous:
-        for manifest_path in sorted(previous.glob(f"*/LMD_EJK-update-{platform}.json")):
+        for directory in sorted(previous.iterdir()):
+            manifest_path = directory / f"LugormodJK-update-{platform}.json"
+            if not manifest_path.is_file():
+                manifest_path = directory / f"LMD_EJK-update-{platform}.json"
+            if not manifest_path.is_file():
+                continue
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             source = f"the {manifest_path.parent.name} manifest"
             if manifest.get("format") != 1 or manifest.get("platform") != platform:
@@ -158,6 +163,7 @@ def main():
     parser.add_argument("--previous", type=Path, help="earlier releases' signature-checked manifests, <tag>/LMD_EJK-update-<platform>.json")
     parser.add_argument("--retired", type=Path, help="files shipped before releases had manifests (retired-files.json)")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--legacy-launcher", type=Path, help="build the compatibility archive for 1.0.4 and earlier")
     args = parser.parse_args()
 
     if not RELEASE_TAG.fullmatch(args.tag):
@@ -184,12 +190,23 @@ def main():
     if broken:
         sys.exit("not valid pk3s: " + ", ".join(broken))
 
+    if args.legacy_launcher:
+        # Legacy clients accept only EternalJK and base PK3s. The launcher
+        # transfers the three staged packs and starts the newly named client.
+        arch = args.platform.split("-", 1)[1]
+        packs = {"japro-assets.pk3", "jofclient-assets.pk3", f"lmdclient-win-{arch}.pk3"}
+        if {Path(n).name for n in names if n.startswith("LugormodJK/")} != packs:
+            sys.exit("legacy launcher must match the shipped LugormodJK packs")
+        names = [f"EternalJK/upgrade-{arch}-{Path(n).name}" if n.startswith("LugormodJK/") else n for n in names]
+        files.append(args.legacy_launcher)
+        names.append(f"eternaljk.{arch}.exe")
+
     manifests = earlier_manifests(args.previous, args.platform)
     since = shipped_since(manifests, names, args.tag)
     shipping = {name.lower() for name in names}
     remove = [{"path": path, "versions": [{"size": size, "sha512": digest} for size, digest in sorted(versions)]}
               for key, (path, versions) in sorted(shipped_before(manifests, args.retired).items())
-              if key not in shipping]
+              if key not in shipping and not (args.legacy_launcher and key.startswith("lugormodjk/"))]
     if len(remove) > MAX_REMOVALS:
         sys.exit(f"{len(remove)} files to remove; the client takes at most {MAX_REMOVALS}")
     crowded = [old["path"] for old in remove if len(old["versions"]) > MAX_REMOVAL_VERSIONS]
@@ -197,7 +214,8 @@ def main():
         sys.exit(f"more than {MAX_REMOVAL_VERSIONS} versions to remove of " + ", ".join(crowded))
 
     args.output.mkdir(parents=True, exist_ok=True)
-    stem = f"LMD_EJK-update-{args.platform}"
+    prefix = "LMD_EJK" if args.legacy_launcher else "LugormodJK"
+    stem = f"{prefix}-update-{args.platform}"
     archive = args.output / f"{stem}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
         for path, name in zip(files, names):

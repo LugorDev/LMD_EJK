@@ -1099,7 +1099,7 @@
 			font 				4
 			textscale 			1
 			forecolor			.615 .615 .956 1
-			cvarStrList			{  "Default Mode (Vanilla)" , "rd-eternaljk" , "Performance Mode (Vulkan)", "rd-vulkan" , "Quality Mode (Rend2)", "rd-rend2-etjk" }
+			cvarStrList			{  "Default Mode (Vanilla)" , "rd-lugormodjk" , "Performance Mode (Vulkan)", "rd-vulkan" , "Quality Mode (Rend2)", "rd-rend2-lugormodjk" }
 			descText			"Change the renderer library to use. (Vulkan only supported on newer GPUs and Rend2 is highly experimental)."
 			cvarTest			"ui_vulkan_supported"
 			showCvar
@@ -1139,7 +1139,7 @@
 			font 				4
 			textscale 			1
 			forecolor			.615 .615 .956 1
-			cvarStrList			{  "Default Mode (Vanilla)" , "rd-eternaljk" , "Quality Mode (Rend2)", "rd-rend2-etjk" }
+			cvarStrList			{  "Default Mode (Vanilla)" , "rd-lugormodjk" , "Quality Mode (Rend2)", "rd-rend2-lugormodjk" }
 			descText			"Change the renderer library to use. (Rend2 is highly experimental)."
 			cvarTest			"ui_vulkan_supported"
 			showCvar
@@ -1580,7 +1580,7 @@
 			forecolor			1 .682 0 1
 			visible				0
 			cvarTest			"ui_cl_renderer"
-			showCvar			{ "rd-rend2-etjk" }
+			showCvar			{ "rd-rend2-lugormodjk" }
 			descText			"Configure advanced Rend2 renderer features."
 			mouseenter			{ show highlight14 }
 			mouseexit			{ hide highlight14 }

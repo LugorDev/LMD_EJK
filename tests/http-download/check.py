@@ -1,4 +1,4 @@
-"""Windows integration check for a local LMD_EJK build and LugorDev OpenJK."""
+"""Windows integration check for a local LugormodJK build and LugorDev OpenJK."""
 import argparse
 import http.server
 import io
@@ -71,7 +71,7 @@ def run(root, client, pak, mode):
         assert server.poll() is None
         options = ("+set net_port 29488 +set cl_updateCheck 0 +set cl_downloadPrompt 0 "
                    "+set r_fullscreen 0 +set r_mode 3 +set s_initsound 0 +set com_maxfps 85 "
-                   "+set cl_renderer rd-eternaljk +set in_mouse 0 ")
+                   "+set cl_renderer rd-lugormodjk +set in_mouse 0 ")
         if mode == "off":
             options += "+set cl_allowDownload 0 "
         options += "+connect 127.0.0.1:29487"
@@ -79,7 +79,7 @@ def run(root, client, pak, mode):
             options += " +wait 155 +disconnect +wait 50 +quit"
         process = launch(root, client, home, options)
         try:
-            log = home / "EternalJK/qconsole.log"
+            log = home / "LugormodJK/qconsole.log"
             for _ in range(350):
                 time.sleep(.1)
                 text = log.read_text(errors="replace") if log.exists() else ""

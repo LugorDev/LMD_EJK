@@ -721,6 +721,8 @@ if(BuildMPEngine)
 
 	if(WIN32)
 		add_executable(${MPEngine} WIN32 ${MPEngineFiles})
+		# Old updaters restart their own filename. Keep this out of fresh installs.
+		add_executable(lugormodjk-bridge WIN32 client/legacy_launcher.cpp)
 		if(UseInternalSDL2)
 			if(CMAKE_SIZEOF_VOID_P EQUAL 4)
 				set(MPEngineExtraInstallFiles
@@ -836,13 +838,13 @@ if(BuildMPEngine)
 	# Ensure asset pk3s are built with the client and copied next to the exe
 	add_dependencies(${MPEngine} Assets)
 	add_custom_command(TARGET ${MPEngine} POST_BUILD
-		COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${MPEngine}>/EternalJK"
+		COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${MPEngine}>/LugormodJK"
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
 			"${CMAKE_CURRENT_BINARY_DIR}/japro-assets.pk3"
-			"$<TARGET_FILE_DIR:${MPEngine}>/EternalJK/japro-assets.pk3"
+			"$<TARGET_FILE_DIR:${MPEngine}>/LugormodJK/japro-assets.pk3"
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
 			"${CMAKE_CURRENT_BINARY_DIR}/jofclient-assets.pk3"
-			"$<TARGET_FILE_DIR:${MPEngine}>/EternalJK/jofclient-assets.pk3"
+			"$<TARGET_FILE_DIR:${MPEngine}>/LugormodJK/jofclient-assets.pk3"
 	)
 endif(BuildMPEngine)
 
@@ -978,7 +980,7 @@ set(GameLibFullPaths)
 		ALL
 		DEPENDS ${BinsPk3})
 	install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${BinsPk3}
-		DESTINATION "${JKAInstallDir}/EternalJK"
+		DESTINATION "${JKAInstallDir}/LugormodJK"
 		COMPONENT ${JKAMPCoreComponent})
 endif()
 
@@ -1003,7 +1005,7 @@ add_custom_target(Assets
 install(FILES
 		${CMAKE_CURRENT_BINARY_DIR}/japro-assets.pk3
 		${CMAKE_CURRENT_BINARY_DIR}/jofclient-assets.pk3
-	DESTINATION "${JKAInstallDir}/EternalJK"
+	DESTINATION "${JKAInstallDir}/LugormodJK"
 	COMPONENT ${JKAMPCoreComponent})
 
 if(BuildMPEngine)

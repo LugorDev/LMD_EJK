@@ -64,7 +64,7 @@ animation rules, but a live older-client check is still needed to establish
 compatibility and responsiveness under its renderer and network prediction.
 
 Install the separately distributed `jof-lightning-deflection-assets.pk3` in
-`GameData/EternalJK`. It supplies the `effects/mp/lightning_deflect_mb2` and
+`GameData/LugormodJK`. It supplies the `effects/mp/lightning_deflect_mb2` and
 `effects/mp/lightning_reference` effects, their namespaced textures and shaders,
 and original asset credits. These assets are maintained outside this repository;
 repository builds do not include them in `jofclient-assets.pk3`. The separate pack

@@ -24,8 +24,8 @@
 #define Com_Memcpy std::memcpy
 #define QDECL
 #define BASEGAME "base"
-#define ETERNALJKGAME "EternalJK"
-#define Q3CONFIG_CFG "eternaljk.cfg"
+#define ETERNALJKGAME "LugormodJK"
+#define Q3CONFIG_CFG "lugormodjk.cfg"
 #define Q3CONFIG_AUTO "autoexec.cfg"
 #define FINAL_BUILD
 #define S_COLOR_YELLOW ""

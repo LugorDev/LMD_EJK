@@ -6,16 +6,16 @@ param(
  [int]$Runs=3
 )
 $ErrorActionPreference='Stop'
-New-Item -ItemType Directory -Path "$OutputDirectory/EternalJK" -Force | Out-Null
+New-Item -ItemType Directory -Path "$OutputDirectory/LugormodJK" -Force | Out-Null
 $OutputDirectory=(Resolve-Path $OutputDirectory).Path
 $BinaryDirectory=(Resolve-Path $BinaryDirectory).Path
-$modDir="$OutputDirectory/EternalJK"
-Copy-Item "$BinaryDirectory/EternalJK/*.pk3" -Destination $modDir
+$modDir="$OutputDirectory/LugormodJK"
+Copy-Item "$BinaryDirectory/LugormodJK/*.pk3" -Destination $modDir
 Copy-Item "$BinaryDirectory/*x86_64.dll" -Destination $modDir
 Copy-Item "$GameData/SDL2.x86_64.dll" -Destination $BinaryDirectory
 Set-Content -LiteralPath "$modDir/autoexec.cfg" -Value '' -Encoding ASCII
 function Run-Client($arguments,$name) {
- $process=Start-Process "$BinaryDirectory/eternaljk.x86_64.exe" -WorkingDirectory $OutputDirectory -ArgumentList $arguments -WindowStyle Hidden -PassThru
+ $process=Start-Process "$BinaryDirectory/lugormodjk.x86_64.exe" -WorkingDirectory $OutputDirectory -ArgumentList $arguments -WindowStyle Hidden -PassThru
  if (-not $process.WaitForExit(60000)) { Stop-Process -Id $process.Id; throw "Timed out: $name" }
  Copy-Item "$modDir/qconsole.log" "$OutputDirectory/$name.log"
  if ($process.ExitCode -ne 0) { throw "Failed: $name, exit $($process.ExitCode)" }
@@ -34,7 +34,7 @@ foreach ($run in 1..$Runs) {
  $variants=@('vanilla','vulkan-stream','vulkan-world','vulkan-models','vulkan-buffered')
  if ($run % 2 -eq 0) { [Array]::Reverse($variants) }
  foreach ($variant in $variants) {
-  $renderer=if($variant -eq 'vanilla'){'rd-eternaljk'}else{'rd-vulkan'}
+  $renderer=if($variant -eq 'vanilla'){'rd-lugormodjk'}else{'rd-vulkan'}
   $world=if($variant -in @('vulkan-buffered','vulkan-world')){1}else{0}
   $models=if($variant -in @('vulkan-buffered','vulkan-models')){1}else{0}
   @('set cg_thirdPerson 1','set timedemo 1','demo vulkan-benchmark','wait 900','echo TIMEDEMO_COMPLETE','quit') | Set-Content "$modDir/timedemo-run.cfg" -Encoding ASCII

@@ -65,23 +65,23 @@ fi
 case "${host}" in
 	(macosx-universal-clang)
 		( cd $(pwd)/build/DESTDIR/prefix/JediAcademy/ && \
-			tar czvf eternaljk-macos-"${arch}".tar.gz * && \
-			mv eternaljk-macos-"${arch}".tar.gz $(pwd)/../../../../ && \
+			tar czvf lugormodjk-macos-"${arch}".tar.gz * && \
+			mv lugormodjk-macos-"${arch}".tar.gz $(pwd)/../../../../ && \
 			cd ../../ && \
 			find . -ls )
 		;;
 	(i?86-linux-gnu|native)
 		( cd $(pwd)/build/DESTDIR/prefix/JediAcademy/ && \
-			tar czvf eternaljk-linux-"${arch}".tar.gz * && \
-			mv eternaljk-linux-"${arch}".tar.gz $(pwd)/../../../../ && \
+			tar czvf lugormodjk-linux-"${arch}".tar.gz * && \
+			mv lugormodjk-linux-"${arch}".tar.gz $(pwd)/../../../../ && \
 			cd ../../ && \
 			find . -ls )
 		;;
 	(i686-w64-mingw32)
 		( cd $(pwd)/build/DESTDIR/prefix/JediAcademy/ && \
-			zip -r eternaljk-win32-portable.zip * && \
-			mv eternaljk-win32-portable.zip $(pwd)/../../../../ && \
-			cd EternalJK/ && \
+			zip -r lugormodjk-win32-portable.zip * && \
+			mv lugormodjk-win32-portable.zip $(pwd)/../../../../ && \
+			cd LugormodJK/ && \
 			zip -r ejk-japro-pk3only.zip * && \
 			mv ejk-japro-pk3only.zip $(pwd)/../../../../../ && \
 			cd ../../../ && \

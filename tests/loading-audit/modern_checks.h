@@ -33,7 +33,7 @@ static void check() {
 }
 
 namespace rendererLoaderTest {
-#define FALLBACK_RENDER_LIBRARY "rd-eternaljk"
+#define FALLBACK_RENDER_LIBRARY "rd-lugormodjk"
 #define ARCH_STRING "test"
 #define DLL_EXT ".module"
 const int MAX_OSPATH = 256, CVAR_ARCHIVE = 1, CVAR_LATCH = 2, CVAR_NONE = 0, ERR_FATAL = 1;
@@ -53,14 +53,14 @@ static cvar_t *Cvar_Set2(const char *, const char *value, int, qboolean force) {
 static void Com_Error(int, const char *, ...) { throw 1; }
 static void *Sys_LoadDll(const char *name, qboolean) {
     loads.emplace_back(name);
-    return vulkanPresent || std::strstr(name, "rd-eternaljk") ? reinterpret_cast<void *>(uintptr_t(1)) : nullptr;
+    return vulkanPresent || std::strstr(name, "rd-lugormodjk") ? reinterpret_cast<void *>(uintptr_t(1)) : nullptr;
 }
 #include "renderer_loader.h"
 static void reset() { selected.clear(); loads.clear(); fallback.integer = 0; supported.integer = 1; vulkanPresent = true; }
 static void check() {
-    reset(); CHECK(CL_LoadRendererLibrary()); CHECK(loads == std::vector<std::string>{"rd-eternaljk_test.module"});
+    reset(); CHECK(CL_LoadRendererLibrary()); CHECK(loads == std::vector<std::string>{"rd-lugormodjk_test.module"});
     reset(); supported.integer = 0; vulkanPresent = false;
-    CHECK(CL_LoadRendererLibrary() && selected == "rd-eternaljk");
+    CHECK(CL_LoadRendererLibrary() && selected == "rd-lugormodjk");
     reset(); selected = "rd-vulkan";
     CHECK(CL_LoadRendererLibrary() && loads == std::vector<std::string>{"rd-vulkan_test.module"});
     reset(); selected = "rd-vulkan"; supported.integer = 0; bool failed = false;
@@ -70,10 +70,10 @@ static void check() {
     try { CL_LoadRendererLibrary(); } catch (...) { failed = true; }
     CHECK(failed && loads.size() == 1 && selected == "rd-vulkan");
     reset(); selected = "rd-vulkan"; vulkanPresent = false; fallback.integer = 1;
-    CHECK(CL_LoadRendererLibrary() && loads.size() == 2 && selected == "rd-eternaljk");
+    CHECK(CL_LoadRendererLibrary() && loads.size() == 2 && selected == "rd-lugormodjk");
     reset(); selected = "rd-vulkan"; supported.integer = 0; fallback.integer = 1;
-    CHECK(CL_LoadRendererLibrary() && loads == std::vector<std::string>{"rd-eternaljk_test.module"});
-    reset(); selected = "rd-eternaljk"; CHECK(CL_LoadRendererLibrary() && loads.size() == 1);
+    CHECK(CL_LoadRendererLibrary() && loads == std::vector<std::string>{"rd-lugormodjk_test.module"});
+    reset(); selected = "rd-lugormodjk"; CHECK(CL_LoadRendererLibrary() && loads.size() == 1);
 }
 #undef DEFAULT_RENDER_LIBRARY
 #undef FALLBACK_RENDER_LIBRARY

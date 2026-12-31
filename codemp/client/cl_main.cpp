@@ -169,7 +169,7 @@ cvar_t  *cl_lanForcePackets;
 
 cvar_t	*cl_drawRecording;
 
-//EternalJK
+//LugormodJK
 cvar_t	*cl_ratioFix;
 
 cvar_t	*cl_colorString;
@@ -2042,7 +2042,7 @@ static qboolean	cl_jof64Rejoin;			// CL_Frame: reconnect once disconnected
 
 #define CL_CGAME_DLL	"cgame" ARCH_STRING DLL_EXT
 
-// Whether the cgame that will run on this server is not ours (EternalJK's).
+// Whether the cgame that will run on this server is not ours (LugormodJK's).
 static qboolean CL_ForeignCgameAhead( void ) {
 	char gameDir[MAX_OSPATH];
 
@@ -2067,7 +2067,7 @@ static qboolean CL_WantsServerExtensions( void ) {
 		return qfalse;
 	}
 	if ( CL_ForeignCgameAhead() ) {
-		Com_DPrintf( "Not asking for more player slots or entities: the cgame is not EternalJK's\n" );
+		Com_DPrintf( "Not asking for more player slots or entities: the cgame is not LugormodJK's\n" );
 		return qfalse;
 	}
 	return qtrue;
@@ -3562,13 +3562,18 @@ static void CL_UpdateVulkanAvailability(void)
 #endif
 }
 
-#define DEFAULT_RENDER_LIBRARY "rd-eternaljk"
-#define FALLBACK_RENDER_LIBRARY "rd-eternaljk"
+#define DEFAULT_RENDER_LIBRARY "rd-lugormodjk"
+#define FALLBACK_RENDER_LIBRARY "rd-lugormodjk"
 
 static void *CL_LoadRendererLibrary(void) {
 	char dllName[MAX_OSPATH];
 	cl_renderer = Cvar_Get("cl_renderer", DEFAULT_RENDER_LIBRARY, CVAR_ARCHIVE|CVAR_LATCH,
 		"Which native renderer library to use");
+	// Imported configs can still select the previous renderer filenames.
+	if (!Q_stricmp(cl_renderer->string, "rd-eternaljk"))
+		cl_renderer = Cvar_Set2("cl_renderer", DEFAULT_RENDER_LIBRARY, 0, qtrue);
+	else if (!Q_stricmp(cl_renderer->string, "rd-rend2-etjk"))
+		cl_renderer = Cvar_Set2("cl_renderer", "rd-rend2-lugormodjk", 0, qtrue);
 	const qboolean allowFallback = Cvar_Get("cl_rendererFallback", "0", CVAR_NONE,
 		"Explicitly allow the legacy renderer if the selected renderer cannot load")->integer ? qtrue : qfalse;
 	if (!Q_stricmp(cl_renderer->string, "rd-vulkan") && ui_vulkan_supported && !ui_vulkan_supported->integer) {

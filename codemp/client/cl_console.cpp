@@ -637,7 +637,7 @@ void Con_Init (void) {
 #endif
 
 	if (!version[0])
-		Q_strncpyz(version, "EternalJK", sizeof(version));
+		Q_strncpyz(version, "LugormodJK", sizeof(version));
 }
 
 /*

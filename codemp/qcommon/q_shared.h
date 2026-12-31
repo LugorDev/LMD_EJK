@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // q_shared.h -- included first by ALL program modules.
 // A user mod should never modify this file
 
-#define PRODUCT_NAME			"eternaljk"
+#define PRODUCT_NAME			"lugormodjk"
 
 #include "jofversion.h"
 
@@ -35,15 +35,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define JOFCLIENTVERSION JOF_VERSION_STRING " JoF" JOF_VERSION_SUFFIX
 
-#define CLIENT_WINDOW_TITLE "EternalJK(JoF " JOFVERSION ")"
-#define CLIENT_CONSOLE_CORNER_DESCRIPTION "EternalJK(JoF " JOFVERSION ") - " JOF_COMMIT_SHA_SHORT
-#define CLIENT_CONSOLE_TITLE "EternalJK Console"
-#define HOMEPATH_NAME_UNIX "EternalJK"
-#define HOMEPATH_NAME_WIN "EternalJK"
+#define CLIENT_WINDOW_TITLE "LugormodJK " JOFVERSION
+#define CLIENT_CONSOLE_CORNER_DESCRIPTION "LugormodJK " JOFVERSION " - " JOF_COMMIT_SHA_SHORT
+#define CLIENT_CONSOLE_TITLE "LugormodJK Console"
+#define HOMEPATH_NAME_UNIX "LugormodJK"
+#define HOMEPATH_NAME_WIN "LugormodJK"
 #define HOMEPATH_NAME_MACOSX HOMEPATH_NAME_WIN
 
 #define	BASEGAME "base"
-#define ETERNALJKGAME "EternalJK"
+#define ETERNALJKGAME "LugormodJK"
 
 //NOTENOTE: Only change this to re-point ICARUS to a new script directory
 #define Q3_SCRIPT_DIR	"scripts"

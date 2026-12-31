@@ -203,10 +203,10 @@ static void ClientStatus( updateState_t state, uint64_t done, uint64_t total ) {
 		return;
 	std::string text;
 	switch ( state ) {
-	case UPDATE_UP_TO_DATE: text = "LMD_EJK is up to date."; break;
+	case UPDATE_UP_TO_DATE: text = "LugormodJK is up to date."; break;
 	case UPDATE_STAGED: text = "Ready. Click Client update again to restart and install."; break;
 	case UPDATE_DOWNLOADING:
-		text = Update_Format( "Downloading LMD_EJK    %d%%", total ? (int)( done * 100 / total ) : 0 );
+		text = Update_Format( "Downloading LugormodJK    %d%%", total ? (int)( done * 100 / total ) : 0 );
 		break;
 	case UPDATE_DISABLED: text = "Updates disabled for this build. See console."; break;
 	case UPDATE_FAILED: text = "Client update failed. See console for details."; break;
@@ -228,7 +228,7 @@ static void Start( unsigned mask ) {
 	if ( scanning )
 		current = Result();
 	Cvar_Set( "cl_lugormodStatus", mask ? "Starting download..." : "Checking installed packs..." );
-	job = std::async( std::launch::async, Run, dir + L"\\EternalJK", mask, current );
+	job = std::async( std::launch::async, Run, dir + L"\\LugormodJK", mask, current );
 }
 
 static void Command() {

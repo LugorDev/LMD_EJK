@@ -4071,6 +4071,41 @@ static std::string FS_RestartConfiguration()
 	return configuration;
 }
 
+// Import settings only. Old PK3s and native modules must never override a
+// new installation. Keep the originals usable by the previous client.
+static void FS_ImportSettings(const std::string &root, const char *dest) {
+	const std::string oldDir = root + "/EternalJK";
+	int count = 0;
+	char **files = Sys_ListFiles(oldDir.c_str(), ".cfg", NULL, &count, qfalse);
+	for (int i = 0; i < count; ++i) {
+		const char *name = files[i];
+		if (strpbrk(name, "/\\:") || !COM_CompareExtension(name, ".cfg"))
+			continue;
+		const char *target = !Q_stricmp(name, "eternaljk.cfg") ? "lugormodjk.cfg" :
+			!Q_stricmp(name, "eternaljktc.cfg") ? "lugormodjktc.cfg" :
+			!Q_stricmp(name, "eternaljk_server.cfg") ? "lugormodjk_server.cfg" : name;
+		std::string src = oldDir + "/" + name;
+		std::string dst = std::string(dest) + "/LugormodJK/" + target;
+		if (FS_FileInPathExists(dst.c_str()) || FS_CreatePath(&dst[0]))
+			continue;
+		FILE *from = fopen(src.c_str(), "rb");
+		if (!from) continue;
+		FILE *to = fopen(dst.c_str(), "wbx");
+		if (to) {
+			char buffer[8192];
+			size_t n;
+			while ((n = fread(buffer, 1, sizeof(buffer), from)) != 0)
+				if (fwrite(buffer, 1, n, to) != n) break;
+			if (fclose(to) || n || ferror(from))
+				remove(dst.c_str());
+			else
+				Com_Printf("Imported %s as %s\n", name, target);
+		}
+		fclose(from);
+	}
+	Sys_FreeFileList(files);
+}
+
 void FS_Startup( const char *gameName ) {
 	const char *homePath;
 
@@ -4093,10 +4128,24 @@ void FS_Startup( const char *gameName ) {
 	}
 	fs_homepath = Cvar_Get ("fs_homepath", homePath, CVAR_INIT|CVAR_PROTECTED, "(Read/Write) Location for user generated files" );
 
+	static bool imported = false;
+	if (!imported && !Q_stricmp(fs_basegame->string, ETERNALJKGAME)) {
+		imported = true;
+		std::string root = fs_homepath->string;
+		if (!FS_FileInPathExists(FS_BuildOSPath(root.c_str(), ETERNALJKGAME, Q3CONFIG_CFG))) {
+			FS_ImportSettings(root, fs_homepath->string);
+			const size_t slash = root.find_last_of("/\\");
+			if (slash != std::string::npos && !Q_stricmp(root.c_str() + slash + 1, "LugormodJK"))
+				FS_ImportSettings(root.substr(0, slash + 1) + "EternalJK", fs_homepath->string);
+			if (Q_stricmp(root.c_str(), fs_basepath->string))
+				FS_ImportSettings(fs_basepath->string, fs_homepath->string);
+		}
+	}
+
 #ifndef DEDICATED
 	//cancer?
 #ifndef TOURNAMENT_CLIENT
-	fs_globalcfg = Cvar_Get("fs_globalcfg", "1", CVAR_ARCHIVE/* | CVAR_LATCH*/ | CVAR_NORESTART | CVAR_PROTECTED, "Only read/write files from base and EternalJK folders; a +set fs_game folder is only read, below base (requires filesystem restart)");
+	fs_globalcfg = Cvar_Get("fs_globalcfg", "1", CVAR_ARCHIVE/* | CVAR_LATCH*/ | CVAR_NORESTART | CVAR_PROTECTED, "Only read/write files from base and LugormodJK folders; a +set fs_game folder is only read, below base (requires filesystem restart)");
 
 	if (fs_globalcfg->integer)
 		fs_gamedirvar = fs_basegame;

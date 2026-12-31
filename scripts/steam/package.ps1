@@ -1,4 +1,4 @@
-# Add a user-supplied Valve runtime to a local LMD_EJK Windows player ZIP.
+# Add a user-supplied Valve runtime to a local LugormodJK Windows player ZIP.
 # Keep the signed updater archives and the original player ZIP untouched.
 [CmdletBinding()]
 param(
@@ -11,8 +11,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $source = (Resolve-Path -LiteralPath $PlayerZip).Path
 $archive = [System.IO.Compression.ZipFile]::OpenRead($source)
 try {
-    $has32 = $null -ne $archive.GetEntry('GameData/eternaljk.x86.exe')
-    $has64 = $null -ne $archive.GetEntry('GameData/eternaljk.x86_64.exe')
+    $has32 = $null -ne $archive.GetEntry('GameData/lugormodjk.x86.exe')
+    $has64 = $null -ne $archive.GetEntry('GameData/lugormodjk.x86_64.exe')
     if ($has32 -eq $has64) { throw 'Expected a player ZIP for one Windows architecture.' }
     $name = if ($has64) { 'steam_api64.dll' } else { 'steam_api.dll' }
     foreach ($entry in 'steam_api.dll','steam_api64.dll','steam_appid.txt') {

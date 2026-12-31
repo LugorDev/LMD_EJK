@@ -1451,14 +1451,21 @@ void Sys_SteamInit() {
 	auto init = SteamFunction<bool (__cdecl *)()>("SteamAPI_Init");
 	steam.shutdown = SteamFunction<decltype(steam.shutdown)>("SteamAPI_Shutdown");
 	steam.callbacks = SteamFunction<decltype(steam.callbacks)>("SteamAPI_RunCallbacks");
-	if (!init || !steam.shutdown || !steam.callbacks || !init()) {
+	// Direct launches lack Steam's app context. Keep /update compatible with
+	// clients that reject text files, and preserve an existing launcher ID.
+	const bool suppliedId = !GetEnvironmentVariableW(L"SteamAppId", nullptr, 0) &&
+		SetEnvironmentVariableW(L"SteamAppId", L"6020");
+	const bool initialized = init && steam.shutdown && steam.callbacks && init();
+	if (suppliedId)
+		SetEnvironmentVariableW(L"SteamAppId", nullptr);
+	if (!initialized) {
 		FreeLibrary(steam.library);
 		steam = {};
-		Com_Printf("Steam: initialization failed. Check Steam is running and steam_appid.txt contains 6020.\n");
+		Com_Printf("Steam: initialization failed. Check Steam is running and Jedi Academy is available in your account.\n");
 		return;
 	}
 
-	steam.richPresence = Cvar_Get("com_steamRichPresence", "1", CVAR_ARCHIVE, "Share LMD_EJK activity on Steam");
+	steam.richPresence = Cvar_Get("com_steamRichPresence", "1", CVAR_ARCHIVE, "Share LugormodJK activity on Steam");
 	steam.setPresence = SteamFunction<decltype(steam.setPresence)>("SteamAPI_ISteamFriends_SetRichPresence");
 	steam.clearPresence = SteamFunction<decltype(steam.clearPresence)>("SteamAPI_ISteamFriends_ClearRichPresence");
 	if (steam.setPresence && steam.clearPresence)

@@ -42,14 +42,14 @@ uses 6,000 unique names in two package search paths, repeated eight times.
 
 For whole-client measurements, retain separate Release binary directories for
 the old/new revisions, each built with `-DBuildPortableVersion=OFF`. The candidate
-directory must contain the built `EternalJK/*.pk3` assets, and the installation
+directory must contain the built `LugormodJK/*.pk3` assets, and the installation
 must supply `SDL2.x86_64.dll`. Run:
 
 ```powershell
 ./tests/loading-performance/smoke.ps1 -ReferenceDirectory C:/bench/reference -CandidateDirectory C:/bench/candidate -GameData C:/Games/JediAcademy/GameData -OutputDirectory C:/bench/results
 ```
 
-Repeat with `-Renderer rd-rend2-etjk` for Rend2. It launches a 640x480 window,
+Repeat with `-Renderer rd-rend2-lugormodjk` for Rend2. It launches a 640x480 window,
 loads `mp/ffa3` with sound enabled and asynchronous map loading disabled, waits
 300 frames, checks renderer selection and map completion, then exits. Each run
 uses an isolated home directory and skips player config files.

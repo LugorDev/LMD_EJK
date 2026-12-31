@@ -44,9 +44,9 @@ int main() {
     check("rd-vulkan", qtrue, qtrue);
     check("RD-VULKAN", qtrue, qtrue);
     check("rd-vulkan", qfalse, qtrue);
-    check("rd-eternaljk", qtrue, qfalse);
-    check("rd-rend2-etjk", qtrue, qfalse);
-    check("rd-eternaljk", qfalse, qtrue);
+    check("rd-lugormodjk", qtrue, qfalse);
+    check("rd-rend2-lugormodjk", qtrue, qfalse);
+    check("rd-lugormodjk", qfalse, qtrue);
     calls.clear();
     CL_ShutdownRef(qfalse); // Repeated/partial cleanup is safe.
     CHECK(calls == "cvars");

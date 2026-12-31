@@ -587,7 +587,7 @@ issues.
 #ifdef DEDICATED
 #	define Q3CONFIG_CFG PRODUCT_NAME "_server.cfg"
 #elif defined(TOURNAMENT_CLIENT)
-#	define Q3CONFIG_CFG "eternaljktc.cfg"
+#	define Q3CONFIG_CFG "lugormodjktc.cfg"
 #else
 #	define Q3CONFIG_CFG PRODUCT_NAME ".cfg"
 #endif

@@ -105,9 +105,9 @@ static void CheckVersions( void ) {
 }
 
 static void CheckPaths( void ) {
-	for ( const char *good : { "eternaljk.x86_64.exe", "SDL2.x86_64.dll", "rd-vulkan_x86.dll", "base/JoF_Animations.pk3", "EternalJK/lmdclient-win-x86_64.pk3" } )
+	for ( const char *good : { "lugormodjk.x86_64.exe", "SDL2.x86_64.dll", "rd-vulkan_x86.dll", "base/JoF_Animations.pk3", "LugormodJK/lmdclient-win-x86_64.pk3" } )
 		require( Update_ValidPath( good ), std::string( "may install " ) + good );
-	for ( const char *bad : { "", "../eternaljk.x86_64.exe", "base/../x.dll", "base/autoexec.cfg", "base/x.dll", "EternalJK/eternaljk.cfg",
+	for ( const char *bad : { "", "../lugormodjk.x86_64.exe", "base/../x.dll", "base/autoexec.cfg", "base/x.dll", "LugormodJK/lugormodjk.cfg",
 			"japlus/x.pk3", "base/sub/x.pk3", "x.pk3", ".x.dll", "readme.txt", "C:x.dll", "a\\b.dll", "/x.dll", "base/", "x.exe:stream" } )
 		require( !Update_ValidPath( bad ), std::string( "may not install '" ) + bad + "'" );
 	for ( const char *retail : { "base/assets0.pk3", "BASE/Assets3.PK3", "jamp.exe", "JaSP.exe" } )
@@ -133,11 +133,11 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	}
 	const std::string emptyZip = std::string( "PK\x05\x06", 4 ) + std::string( 18, '\0' );	// a valid pk3 with nothing in it
 	std::map<std::string, std::string> files = {
-		{ "eternaljk.x86_64.exe", noise },
+		{ "lugormodjk.x86_64.exe", noise },
 		{ "empty.dll", "" },
 		{ "rd-test_x86_64.dll", std::string( 900000, 'j' ) },	// several output buffers (ReadAll stops at 1 MB)
 		{ "base/JoF_Test.pk3", emptyZip },
-		{ "EternalJK/jofclient-win-x86_64.pk3", emptyZip },
+		{ "LugormodJK/jofclient-win-x86_64.pk3", emptyZip },
 	};
 	for ( const auto &file : files )
 		WriteAll( Update_Join( gamedata, file.first ), file.second );
@@ -209,7 +209,7 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	refuses( "\"path\": \"base/JoF_Test.pk3\"", "\"path\": \"../JoF_Test.pk3\"", "a path out of GameData is refused" );
 	refuses( "\"path\": \"base/JoF_Test.pk3\"", "\"path\": \"empty.dll\"", "a file listed twice is refused" );
 	refuses( "\"format\": 1", "\"format\": 2", "a newer manifest format is refused" );
-	refuses( "\"name\": \"LMD_EJK-update-", "\"name\": \"../LMD_EJK-update-", "an archive name with a path is refused" );
+	refuses( "\"name\": \"LugormodJK-update-", "\"name\": \"../LugormodJK-update-", "an archive name with a path is refused" );
 	refuses( "\"since\": \"1.6.2-beta.4\"", "\"since\": \"1.6.2-beta.5\"", "a file shipped since a later release is refused" );
 	refuses( "\"since\": \"1.6.2-beta.4\"", "\"since\": \"1.6.2-alpha.1\"", "a file shipped since an alpha build is refused" );
 	refuses( "\"since\": \"1.6.2-beta.4\"", "\"since\": 4", "a since that is not a tag is refused" );
@@ -252,13 +252,13 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 		noneSince = noneSince && !file.haveSince;
 	require( noneSince, "and says since when for none of its files" );
 
-	// The next release renames the EternalJK pk3, and a pk3 from before
+	// The next release renames the LugormodJK pk3, and a pk3 from before
 	// manifests is retired: its manifest removes both, with the versions shipped.
 	const std::wstring previous = work + L"\\previous", next = work + L"\\Next", nextOut = work + L"\\out-next";
-	const std::string pk3 = "EternalJK/jofclient-win-x86_64.pk3";
+	const std::string pk3 = "LugormodJK/jofclient-win-x86_64.pk3";
 	WriteAll( previous + L"\\1.6.2-beta.4\\" + Update_Widen( UPDATE_MANIFEST ), manifest );
 	for ( const auto &file : files ) {
-		WriteAll( Update_Join( next, file.first == pk3 ? "EternalJK/lmdclient-win-x86_64.pk3" : file.first ), file.second );
+		WriteAll( Update_Join( next, file.first == pk3 ? "LugormodJK/lmdclient-win-x86_64.pk3" : file.first ), file.second );
 	}
 	auto retiredJSON = []( const std::string &path, const updateVersion_t &v ) {
 		return "{\"files\": [{\"path\": \"" + path + "\", \"versions\": [{\"size\": " + std::to_string( v.size ) + ", \"sha512\": \"" + Hex( v.sha512, 64 ) + "\"}]}]}";
@@ -279,7 +279,7 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	};
 	require( nextRelease.remove.size() == 2 && removes( nextRelease, pk3, &shipped ) && removes( nextRelease, "base/JoF_Old.pk3", &retired ),
 		"it removes the dropped pk3 and the retired one, each with the version shipped, and nothing it still ships" );
-	require( since( nextRelease, "eternaljk.x86_64.exe", "1.6.2-beta.4" ) && since( nextRelease, "base/JoF_Test.pk3", "1.6.2-beta.4" ),
+	require( since( nextRelease, "lugormodjk.x86_64.exe", "1.6.2-beta.4" ) && since( nextRelease, "base/JoF_Test.pk3", "1.6.2-beta.4" ),
 		"it ships the files it kept since the release before" );
 
 	// Unpacked over beta 4 without its base/ pk3, which the player left out: the
@@ -287,7 +287,7 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	// and for a player whose release came before it.
 	const std::wstring nextArchive = nextOut + L"\\" + Update_Widen( nextRelease.archive );
 	const std::wstring installed = work + L"\\installed", pending = work + L"\\pending";
-	WriteAll( installed + L"\\eternaljk.x86_64.exe", "beta 4's program" );
+	WriteAll( installed + L"\\lugormodjk.x86_64.exe", "beta 4's program" );
 	auto unpack = [&]( const char *installedTag, std::vector<std::string> *leftOut ) {
 		updateSettings_t s;
 		s.installed = installedTag;
@@ -309,7 +309,7 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	std::vector<std::string> leftOut, staged = unpack( "1.6.2-beta.4", &leftOut );
 	require( leftOut == std::vector<std::string>( { "base/JoF_Test.pk3" } ) && !stages( staged, "base/JoF_Test.pk3" ),
 		"a base/ pk3 the player's release had and they do not have is left out" );
-	require( staged.size() == 4 && stages( staged, "EternalJK/lmdclient-win-x86_64.pk3" ) && stages( staged, "eternaljk.x86_64.exe" ) && stages( staged, "empty.dll" ) && stages( staged, "rd-test_x86_64.dll" ),
+	require( staged.size() == 4 && stages( staged, "LugormodJK/lmdclient-win-x86_64.pk3" ) && stages( staged, "lugormodjk.x86_64.exe" ) && stages( staged, "empty.dll" ) && stages( staged, "rd-test_x86_64.dll" ),
 		"while the program goes in, and the libraries they do not have" );
 	staged = unpack( "1.6.2-beta.3", &leftOut );
 	require( leftOut.empty() && staged.size() == 5 && stages( staged, "base/JoF_Test.pk3" ), "for a player on an earlier release it is new, so it goes in" );
@@ -329,7 +329,7 @@ static void CheckManifests( const std::string &repo, const std::string &python )
 	require( since( later, "base/JoF_Test.pk3", "1.6.2-beta.4" ), "and so does its since, past the releases given" );
 	require( packageAs( gamedata, "1.6.2-beta.7", laterOut, "--previous \"" + Update_Narrow( onlyNext ) + "\"" ) == 0
 		&& Update_ParseManifest( ReadAll( laterOut + L"\\" + Update_Widen( UPDATE_MANIFEST ) ), &later, &error )
-		&& later.remove.size() == 2 && removes( later, "EternalJK/lmdclient-win-x86_64.pk3", &shipped )
+		&& later.remove.size() == 2 && removes( later, "LugormodJK/lmdclient-win-x86_64.pk3", &shipped )
 		&& !removes( later, pk3, NULL ), "a file shipped again is not removed: " + error );
 	require( since( later, pk3, "1.6.2-beta.7" ) && since( later, "base/JoF_Test.pk3", "1.6.2-beta.4" ),
 		"it counts as shipped since it came back, the others since before" );
@@ -354,19 +354,19 @@ static void CheckRemovals( void ) {
 	const std::wstring dir = work + L"\\removals";
 	WriteAll( dir + L"\\base\\shipped.pk3", "shipped v2" );
 	WriteAll( dir + L"\\base\\changed.pk3", "changed by the player" );
-	WriteAll( dir + L"\\EternalJK\\samesize.pk3", "shipped vX" );
+	WriteAll( dir + L"\\LugormodJK\\samesize.pk3", "shipped vX" );
 	updateRelease_t r;
 	r.remove = {
 		{ "base/shipped.pk3", { Version( "shipped v1" ), Version( "shipped v2" ) } },
 		{ "base/changed.pk3", { Version( "shipped" ) } },
-		{ "EternalJK/samesize.pk3", { Version( "shipped v1" ) } },
+		{ "LugormodJK/samesize.pk3", { Version( "shipped v1" ) } },
 		{ "base/missing.pk3", { Version( "anything" ) } },
 	};
 	std::vector<updateRemoval_t> remove;
 	std::vector<std::string> kept;
 	Update_PlanRemovals( dir, r, &remove, &kept );
 	require( remove.size() == 1 && remove[0].path == "base/shipped.pk3" && remove[0].size == 10, "only the file still as JoF shipped it is removed" );
-	require( kept == std::vector<std::string>( { "base/changed.pk3", "EternalJK/samesize.pk3" } ), "the changed ones are kept and named, the missing one neither" );
+	require( kept == std::vector<std::string>( { "base/changed.pk3", "LugormodJK/samesize.pk3" } ), "the changed ones are kept and named, the missing one neither" );
 
 	// The running program is never removed, even listed with its own bytes.
 	const std::wstring program = Update_ProgramPath();
@@ -423,26 +423,26 @@ static void CheckLeftOut( void ) {
 	require( !leftOut( "base/JoF_Here.pk3", "1.6.1-beta.100" ), "one that is here is not" );
 	require( !leftOut( "base/JoF_New.pk3", "1.6.1-beta.123" ) && !leftOut( "base/JoF_New.pk3", "1.6.2" ), "nor one new since the installed release" );
 	require( !leftOut( "base/JoF_Animations.pk3", NULL ), "nor one in a manifest that does not say since when" );
-	require( !leftOut( "EternalJK/jofclient-assets.pk3", "1.6.1-beta.100" ) && !leftOut( "eternaljk.x86_64.exe", "1.6.1-beta.100" )
+	require( !leftOut( "LugormodJK/jofclient-assets.pk3", "1.6.1-beta.100" ) && !leftOut( "lugormodjk.x86_64.exe", "1.6.1-beta.100" )
 		&& !leftOut( "rd-vulkan_x86_64.dll", "1.6.1-beta.100" ), "nor the client's own pk3s, programs and libraries" );
 }
 
 static void CheckSwap( void ) {
 	const std::wstring dir = work + L"\\install", staging = work + L"\\staging";
-	const std::vector<std::string> list = { "a.dll", "base/b.pk3", "EternalJK/c.pk3" };
+	const std::vector<std::string> list = { "a.dll", "base/b.pk3", "LugormodJK/c.pk3" };
 	WriteAll( dir + L"\\a.dll", "old a" );
 	WriteAll( dir + L"\\base\\b.pk3", "old b" );
 	WriteAll( staging + L"\\a.dll", "new a" );
 	WriteAll( staging + L"\\base\\b.pk3", "new b" );
-	WriteAll( staging + L"\\EternalJK\\c.pk3", "new c" );
+	WriteAll( staging + L"\\LugormodJK\\c.pk3", "new c" );
 
 	int moved = 0;
 	std::string error;
 	const std::wstring journal = Journal( L"first" );
 	require( Update_Swap( dir, staging, list, {}, journal, &moved, &error ) && moved == 3, "the staged files go in: " + error );
-	require( ReadAll( dir + L"\\a.dll" ) == "new a" && ReadAll( dir + L"\\base\\b.pk3" ) == "new b" && ReadAll( dir + L"\\EternalJK\\c.pk3" ) == "new c",
+	require( ReadAll( dir + L"\\a.dll" ) == "new a" && ReadAll( dir + L"\\base\\b.pk3" ) == "new b" && ReadAll( dir + L"\\LugormodJK\\c.pk3" ) == "new c",
 		"each file holds its new bytes" );
-	require( ReadAll( dir + L"\\a.dll.old" ) == "old a" && !Update_Exists( dir + L"\\EternalJK\\c.pk3.old" ) && !Update_Exists( staging + L"\\a.dll" ),
+	require( ReadAll( dir + L"\\a.dll.old" ) == "old a" && !Update_Exists( dir + L"\\LugormodJK\\c.pk3.old" ) && !Update_Exists( staging + L"\\a.dll" ),
 		"the old ones are kept as .old, and staging is empty" );
 	require( Update_JournalAside( journal ) == std::vector<std::string>( { "a.dll", "base/b.pk3" } ), "the journal names each file moved aside, the new one not" );
 	moved = 0;
@@ -481,7 +481,7 @@ static void CheckSwap( void ) {
 			ReadAll( oldRoot + L"\\cleanup.txt" ) == "other.dll\n", "never merge existing directories" );
 	}
 
-	// One LMD_EJK window at a time stages or swaps.
+	// One LugormodJK window at a time stages or swaps.
 	{
 		updateLock_t first( work );
 		updateLock_t second( work );
@@ -507,11 +507,11 @@ static void CheckSwap( void ) {
 
 	// A file to remove that another client has open stops the swap the same way,
 	// and what already went in and what already went out are put back.
-	WriteAll( dir + L"\\EternalJK\\gone.pk3", "gone" );
+	WriteAll( dir + L"\\LugormodJK\\gone.pk3", "gone" );
 	std::vector<updateRemoval_t> out( 2 );
-	out[0].path = "EternalJK/gone.pk3";
+	out[0].path = "LugormodJK/gone.pk3";
 	out[1].path = "base/b.pk3";
-	require( Update_Stamp( dir + L"\\EternalJK\\gone.pk3", &out[0].size, &out[0].written ) && Update_Stamp( dir + L"\\base\\b.pk3", &out[1].size, &out[1].written ),
+	require( Update_Stamp( dir + L"\\LugormodJK\\gone.pk3", &out[0].size, &out[0].written ) && Update_Stamp( dir + L"\\base\\b.pk3", &out[1].size, &out[1].written ),
 		"stamp the files to remove" );
 	held = CreateFileW( ( dir + L"\\base\\b.pk3" ).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL );
 	require( held != INVALID_HANDLE_VALUE, "hold b.pk3 open again" );
@@ -519,7 +519,7 @@ static void CheckSwap( void ) {
 	require( !Update_Swap( dir, staging, { "a.dll" }, out, Journal( L"held-removal" ), &moved, &error ) && moved == 0, "a file to remove in use stops the swap" );
 	require( error.find( "base/b.pk3 is in use" ) == 0, "and says which file: " + error );
 	CloseHandle( held );
-	require( ReadAll( dir + L"\\a.dll" ) == "new a" && ReadAll( dir + L"\\EternalJK\\gone.pk3" ) == "gone" && ReadAll( dir + L"\\base\\b.pk3" ) == "new b",
+	require( ReadAll( dir + L"\\a.dll" ) == "new a" && ReadAll( dir + L"\\LugormodJK\\gone.pk3" ) == "gone" && ReadAll( dir + L"\\base\\b.pk3" ) == "new b",
 		"what went in and what went out are back" );
 	require( ReadAll( staging + L"\\a.dll" ) == "newer a", "and the update is staged again" );
 
@@ -558,12 +558,12 @@ static void CheckSwap( void ) {
 	// the resumed swap then fails on q.pk3, p.dll's backup goes back, the stale .old
 	// does not, and the new n.pk3 goes back to staging.
 	const std::wstring dir3 = work + L"\\between", staging3 = work + L"\\between-staging";
-	const std::vector<std::string> list3 = { "p.dll", "EternalJK/n.pk3", "base/q.pk3" };
+	const std::vector<std::string> list3 = { "p.dll", "LugormodJK/n.pk3", "base/q.pk3" };
 	WriteAll( dir3 + L"\\p.dll", "old p" );
-	WriteAll( dir3 + L"\\EternalJK\\n.pk3.old", "stale n" );
+	WriteAll( dir3 + L"\\LugormodJK\\n.pk3.old", "stale n" );
 	WriteAll( dir3 + L"\\base\\q.pk3", "old q" );
 	WriteAll( staging3 + L"\\p.dll", "new p" );
-	WriteAll( staging3 + L"\\EternalJK\\n.pk3", "new n" );
+	WriteAll( staging3 + L"\\LugormodJK\\n.pk3", "new n" );
 	WriteAll( staging3 + L"\\base\\q.pk3", "new q" );
 	require( MoveFileExW( ( dir3 + L"\\p.dll" ).c_str(), ( dir3 + L"\\p.dll.old" ).c_str(), 0 ), "stop a swap between p.dll's renames" );
 	const std::wstring journal3 = Journal( L"between", "aside p.dll\n" );
@@ -574,11 +574,11 @@ static void CheckSwap( void ) {
 	CloseHandle( held );
 	require( ReadAll( dir3 + L"\\p.dll" ) == "old p" && !Update_Exists( dir3 + L"\\p.dll.old" ) && ReadAll( staging3 + L"\\p.dll" ) == "new p",
 		"the file stopped between its renames is back from its .old, its new copy staged again" );
-	require( !Update_Exists( dir3 + L"\\EternalJK\\n.pk3" ) && ReadAll( dir3 + L"\\EternalJK\\n.pk3.old" ) == "stale n"
-		&& ReadAll( staging3 + L"\\EternalJK\\n.pk3" ) == "new n", "a .old the journal does not name is never put back" );
+	require( !Update_Exists( dir3 + L"\\LugormodJK\\n.pk3" ) && ReadAll( dir3 + L"\\LugormodJK\\n.pk3.old" ) == "stale n"
+		&& ReadAll( staging3 + L"\\LugormodJK\\n.pk3" ) == "new n", "a .old the journal does not name is never put back" );
 	require( ReadAll( dir3 + L"\\base\\q.pk3" ) == "old q" && ReadAll( staging3 + L"\\base\\q.pk3" ) == "new q", "the file in use is untouched" );
 	require( Update_Swap( dir3, staging3, list3, {}, journal3, &moved, &error ) && moved == 3 && ReadAll( dir3 + L"\\p.dll" ) == "new p"
-		&& ReadAll( dir3 + L"\\p.dll.old" ) == "old p" && ReadAll( dir3 + L"\\EternalJK\\n.pk3" ) == "new n" && ReadAll( dir3 + L"\\base\\q.pk3" ) == "new q",
+		&& ReadAll( dir3 + L"\\p.dll.old" ) == "old p" && ReadAll( dir3 + L"\\LugormodJK\\n.pk3" ) == "new n" && ReadAll( dir3 + L"\\base\\q.pk3" ) == "new q",
 		"and then it goes in whole: " + error );
 
 	// A swap that had put s.dll in, then lost power while noting t.pk3: the journal
@@ -611,13 +611,13 @@ static void CheckPending( void ) {
 	updatePending_t p;
 	p.tag = "1.6.2";
 	p.attempts = 2;
-	p.files = { "eternaljk.x86_64.exe", "base/JoF_Test.pk3" };
-	p.remove = { { "EternalJK/old.pk3", 123456, 133420000000000000ull } };
-	p.aside = { "eternaljk.x86_64.exe" };
+	p.files = { "lugormodjk.x86_64.exe", "base/JoF_Test.pk3" };
+	p.remove = { { "LugormodJK/old.pk3", 123456, 133420000000000000ull } };
+	p.aside = { "lugormodjk.x86_64.exe" };
 	require( Update_WritePending( path, p ), "ready.txt writes" );
 	updatePending_t read;
 	require( Update_ReadPending( path, &read ) && read.tag == "1.6.2" && read.attempts == 2 && read.files == p.files, "ready.txt reads back" );
-	require( read.remove.size() == 1 && read.remove[0].path == "EternalJK/old.pk3" && read.remove[0].size == 123456 && read.remove[0].written == 133420000000000000ull,
+	require( read.remove.size() == 1 && read.remove[0].path == "LugormodJK/old.pk3" && read.remove[0].size == 123456 && read.remove[0].written == 133420000000000000ull,
 		"with the file to remove, its size and time" );
 	require( read.aside == p.aside && Update_JournalAside( path ) == p.aside, "and the swap's journal, kept for the next try" );
 	WriteAll( path, "jofupdate 1\ntag 1.6.2\nremove 5 6 base/old.pk3\n" );
@@ -672,7 +672,7 @@ static void CheckLugormod() {
 	uint8_t digest[64];
 	for ( const Pack &pack : packs ) {
 		require( Update_ParseHex( pack.digest, digest, sizeof( digest ) ), "Lugormod content hash" );
-		require( Update_ValidPath( std::string( "EternalJK/" ) + pack.file ), "Lugormod content path" );
+		require( Update_ValidPath( std::string( "LugormodJK/" ) + pack.file ), "Lugormod content path" );
 	}
 	std::wstring path = Update_Join( work, packs[0].file );
 	WriteAll( path, "custom" );

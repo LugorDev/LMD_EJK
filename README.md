@@ -1,36 +1,28 @@
-# JoF EternalJK Client
-[![Website](https://img.shields.io/badge/website-jofacademy-brightgreen.svg)](https://jofacademy.eu/)
+# LugormodJK
 
-This is the JoF EternalJK Client which focuses on providing a safe client option for JoF Members, friends and others to use.
-
-It was based on an [![Fork](https://img.shields.io/badge/repository-EternalJK-brightgreen.svg)](https://github.com/eternalcodes/EternalJK) version given to us by [Bucky](https://github.com/Bucky21659) with the promise of not sharing some code that was protected by the TECH definition. This is the version of the repo with all of that TECH code removed, and will be where continued development will happen.
-
-## License
-
-[![License](https://img.shields.io/github/license/eternalcodes/EternalJK.svg)](https://github.com/eternalcodes/EternalJK/blob/master/LICENSE.txt)
-
-OpenJK is licensed under GPLv2 as free software. You are free to use, modify and redistribute OpenJK following the terms in LICENSE.txt.
-
-## Contributing
-
-Please target the **beta** branch.
-PRs opened against **master** may be closed and re-opened against beta.
+LugormodJK is a Jedi Academy multiplayer client for Lugormod, based on [JoF EternalJK](https://github.com/JediofFreedom/JoF_EJK) and [EternalJK](https://github.com/eternalcodes/EternalJK).
 
 ## For players
 
-Installing and running EternalJK:
+1. [Download the latest release](https://github.com/LugorDev/LugormodJK/releases/latest). For 64-bit Windows, choose `LugormodJK-windows-x86_64.zip`.
+2. Extract into your Jedi Academy folder so `GameData` merges with the existing directory.
+3. Launch `GameData/lugormodjk.x86_64.exe` or `GameData/lugormodjk.x86.exe`.
 
-1. [Download the latest release](https://github.com/Milamber0/JoF_EJK/releases).
-2. Extract the file into the Jedi Academy `GameData` folder. For Steam users, this will be in `<Steam Folder>/steamapps/common/Jedi Academy/GameData/`.
-3. Run eternaljk.x86.exe (Rename to jamp.exe for better steam support)
+Windows players on LMD_EJK can use `/update` and repeat it when prompted to restart. The compatibility launcher keeps the old shortcut working. On first startup, LugormodJK imports existing EternalJK settings into `LugormodJK/lugormodjk.cfg` and keeps the originals. Existing LugormodJK settings take priority.
 
-OpenGL (`rd-eternaljk`) is the default renderer. The native Vulkan renderer is
+OpenGL (`rd-lugormodjk`) is the default renderer. The native Vulkan renderer is
 also built from source by default (`BuildMPRdVulkan=ON`) and is opt-in.
 Select it with `+set cl_renderer rd-vulkan`; add `+set cl_rendererFallback 0`
 when testing to require that renderer. It uses Vulkan directly, without an
 OpenGL rendering layer. See [backend provenance and build details](codemp/rd-vulkan/UPSTREAM.md)
 and [Vulkan regression checks](tests/vulkan-pipeline-cache/README.md).
 
+
+## License
+
+[![License](https://img.shields.io/github/license/eternalcodes/EternalJK.svg)](https://github.com/eternalcodes/EternalJK/blob/master/LICENSE.txt)
+
+OpenJK is licensed under GPLv2 as free software. You are free to use, modify and redistribute OpenJK following the terms in LICENSE.txt.
 
 ## Credits
 ### JoF Maintainers/Contributors
