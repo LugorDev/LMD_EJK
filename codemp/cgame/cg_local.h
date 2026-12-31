@@ -2310,6 +2310,12 @@ typedef struct cgs_s {
 
 	int				numInlineModels;
 	int				registeredSubBSPs;
+	// Unique renderer sources in load order, including the current map at zero.
+	int brushSourceCount;
+	struct {
+		char name[MAX_QPATH];
+		int first, count, configSlot;
+	} brushSources[MAX_SUB_BSP];
 	qhandle_t		inlineDrawModel[MAX_INLINE_MODELS];
 	vec3_t			inlineModelMidpoints[MAX_INLINE_MODELS];
 

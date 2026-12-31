@@ -1356,6 +1356,18 @@ void CG_RegisterSubBSPs(void)
 			trap->Error(ERR_DROP, "Invalid sub-BSP name in slot %d", slot);
 			return;
 		}
+		// Configstrings are case-sensitive, but CM_LoadSubBSP reuses a
+		// source case-insensitively. A repeated instance consumes no range.
+		const int source = cgs.brushSourceCount;
+		int previous;
+		for (previous = 1; previous < source; ++previous)
+			if (!Q_stricmp(cgs.brushSources[previous].name, name + 1)) break;
+		if (previous < source) {
+			cgs.registeredSubBSPs = slot;
+			continue;
+		}
+		cgs.brushSources[source].first = cgs.numInlineModels;
+		cgs.brushSources[source].configSlot = slot;
 		trap->CM_LoadMap(name, qtrue);
 		for (sub = 0; sub < MAX_BSP_INLINE_MODELS; ++sub) {
 			char model[MAX_QPATH];
@@ -1363,7 +1375,7 @@ void CG_RegisterSubBSPs(void)
 			int j, index = cgs.numInlineModels;
 			qhandle_t handle;
 			if (sub)
-				Com_sprintf(model, sizeof(model), "*%d-%d", slot, sub);
+				Com_sprintf(model, sizeof(model), "*%d-%d", source, sub);
 			handle = trap->R_RegisterModel(sub ? model : name);
 			if (!handle) {
 				if (!sub)
@@ -1380,6 +1392,9 @@ void CG_RegisterSubBSPs(void)
 				cgs.inlineModelMidpoints[index][j] = (mins[j] + maxs[j]) * 0.5f;
 			cgs.numInlineModels++;
 		}
+		Q_strncpyz(cgs.brushSources[source].name, name + 1, MAX_QPATH);
+		cgs.brushSources[source].count = sub;
+		cgs.brushSourceCount++;
 		cgs.registeredSubBSPs = slot;
 		trap->Print("Registered sub-BSP %s (%d models)\n", name, sub);
 	}
@@ -1891,6 +1906,10 @@ Ghoul2 Insert Start
 
 	cgs.numInlineModels = breakPoint;
 	cgs.registeredSubBSPs = 0;
+	cgs.brushSourceCount = 1;
+	COM_StripExtension(cgs.mapname + 5, cgs.brushSources[0].name, MAX_QPATH);
+	cgs.brushSources[0].first = 0;
+	cgs.brushSources[0].count = breakPoint;
 	CG_RegisterSubBSPs();
 
 	/*

@@ -21,14 +21,21 @@ typedef struct {
 	int modelCount, surfaceCount, vertCount, shaderCount, indexCount;
 } brushFile_t;
 
+typedef struct {
+	char classname[MAX_QPATH], target[MAX_QPATH];
+} brushInfo_t;
+
 static struct {
 	enum { OFF, LISTING, PREVIEW, HOLDING } mode;
 	char message[64];
 	char names[MAX_NAMES][MAX_QPATH], filter[MAX_QPATH], map[MAX_QPATH];
-	int count, matches[MAX_NAMES], total, row, top;
+	int count, matches[MAX_NAMES], total, row, top, loaded;
+	qboolean allMaps;
+	brushInfo_t info[MAX_BSP_INLINE_MODELS];
+	char material[MAX_QPATH];
 	brushFile_t file;
 	int number, triangles;
-	int visible[512], visibleCount, selected;
+	int visible[MAX_BSP_INLINE_MODELS], visibleCount, selected;
 	qboolean probing;
 	qboolean clipped, valid, pressed;
 	float yaw, distance, radius;
@@ -75,8 +82,43 @@ static qboolean LoadFile(const char *name) {
 	f->verts = Lump(LUMP_DRAWVERTS,sizeof(drawVert_t),&f->vertCount);
 	f->indexes = Lump(LUMP_DRAWINDEXES,sizeof(int),&f->indexCount);
 	f->shaders = Lump(LUMP_SHADERS,sizeof(dshader_t),&f->shaderCount);
-	return f->models && f->modelCount>1 && f->modelCount<=512 &&
+	return f->models && f->modelCount>1 && f->modelCount<=MAX_BSP_INLINE_MODELS &&
 		f->surfaces && f->verts && f->indexes && f->shaders;
+}
+
+// Read the original entity labels without spawning any of the map's entities.
+static void ReadLabels(void) {
+	int size=0;
+	const char *data=Lump(LUMP_ENTITIES,1,&size);
+	const char *cursor, *value;
+	char *text;
+	memset(b.info,0,sizeof(b.info));
+	if (!data || size<=0 || size>MAX_MAP_ENTSTRING) return;
+	text=malloc(size+1);
+	if (!text) return;
+	memcpy(text,data,size);
+	text[size]=0;
+	cursor=text;
+	while (cursor && !strcmp(COM_Parse(&cursor),"{")) {
+		brushInfo_t info={0};
+		int number=0;
+		while (cursor) {
+			char key[MAX_QPATH];
+			Q_strncpyz(key,COM_Parse(&cursor),sizeof(key));
+			if (!strcmp(key,"}")) {
+				if (number>0 && number<b.file.modelCount) b.info[number]=info;
+				break;
+			}
+			value=COM_Parse(&cursor);
+			if (!Q_stricmp(key,"model") && value[0]=='*' && strlen(value)<6)
+				number=atoi(value+1);
+			else if (!Q_stricmp(key,"classname"))
+				Q_strncpyz(info.classname,value,sizeof(info.classname));
+			else if (!Q_stricmp(key,"targetname") || (!info.target[0] && !Q_stricmp(key,"script_targetname")))
+				Q_strncpyz(info.target,value,sizeof(info.target));
+		}
+	}
+	free(text);
 }
 
 static qboolean MeshDone(void) {
@@ -127,6 +169,7 @@ static void BuildBrush(int number) {
 	b.number=number;
 	model=&f->models[b.number];
 	b.triangles=0;
+	b.material[0]=0;
 	b.clipped=b.valid=qfalse;
 	if (!RangeOK(model->firstSurface,model->numSurfaces,f->surfaceCount)) return;
 	for (i=0;i<3;i++)
@@ -146,6 +189,8 @@ static void BuildBrush(int number) {
 			!RangeOK(s->firstIndex,s->numIndexes,f->indexCount)) continue;
 		material=&f->shaders[s->shaderNum];
 		if ((material->surfaceFlags&SURF_NODRAW) || !memchr(material->shader,0,MAX_QPATH)) continue;
+		if (!b.probing && !b.material[0])
+			Q_strncpyz(b.material,material->shader,sizeof(b.material));
 		shader=b.probing ? 0 : trap->R_RegisterShader(material->shader);
 		if (!shader) shader=cgs.media.whiteShader;
 		v=f->verts+s->firstVert;
@@ -165,11 +210,32 @@ static int CompareNames(const void *a,const void *other) {
 	return Q_stricmp(a,other);
 }
 
+static int SourceSlot(const char *name) {
+	for (int slot=0;slot<cgs.brushSourceCount;slot++)
+		if (!Q_stricmp(name,cgs.brushSources[slot].name)) return slot;
+	return -1;
+}
+
+// Do not translate with the visible ordinal. Hidden brushes and each BSP's
+// world model consume real indices even though they never appear in the UI.
+static int PlacementModel(void) {
+	int slot=SourceSlot(b.map), index;
+	if (slot<0 || b.number<=0 || b.number>=b.file.modelCount ||
+		cgs.brushSources[slot].count!=b.file.modelCount) return 0;
+	if (slot) {
+		const char *source=CG_ConfigString(CS_BSP_MODELS+cgs.brushSources[slot].configSlot);
+		if (source[0]!='#' || Q_stricmp(source+1,b.map)) return 0;
+	}
+	index=cgs.brushSources[slot].first+b.number;
+	if (index<=0 || index>=cgs.numInlineModels || !cgs.inlineDrawModel[index]) return 0;
+	return index;
+}
+
 static void Filter(void) {
 	int i;
 	b.message[0]=0;
 	b.row=b.top=b.total=0;
-	for (i=0;i<b.count;i++)
+	for (i=0;i<(b.allMaps?b.count:b.loaded);i++)
 		if (strstr(b.names[i],b.filter)) b.matches[b.total++]=i;
 }
 
@@ -178,19 +244,24 @@ static void ListMaps(void) {
 	char *name=list;
 	int i,n=trap->FS_GetFileList("maps",".bsp",list,sizeof(list));
 	b.count=0;
+	for (i=0;i<cgs.brushSourceCount;i++) {
+		Q_strncpyz(b.names[b.count],cgs.brushSources[i].name,MAX_QPATH);
+		Q_strlwr(b.names[b.count++]);
+	}
+	b.loaded=b.count;
 	for (i=0;i<n && b.count<MAX_NAMES;i++) {
-		int len=strlen(name);
+		int len=(int)strlen(name);
 		char *next=name+len+1;
 		if (len>4 && len<60 && !Q_stricmp(name+len-4,".bsp")) {
 			name[len-4]=0;
 			Q_strlwr(name);
-			if (strspn(name,"abcdefghijklmnopqrstuvwxyz0123456789_-/")==strlen(name) &&
+			if (SourceSlot(name)<0 && strspn(name,"abcdefghijklmnopqrstuvwxyz0123456789_-/")==strlen(name) &&
 				*name!='/' && !strstr(name,"//") && name[len-5]!='/')
 				Q_strncpyz(b.names[b.count++],name,MAX_QPATH);
 		}
 		name=next;
 	}
-	qsort(b.names,b.count,MAX_QPATH,CompareNames);
+	qsort(b.names+b.loaded,b.count-b.loaded,MAX_QPATH,CompareNames);
 	b.filter[0]=0;
 	Filter();
 }
@@ -215,6 +286,7 @@ static void OpenMap(const char *name,int number) {
 		Com_Printf("Cannot preview %s (no usable inline models).\n",name);
 		return;
 	}
+	ReadLabels();
 	Q_strncpyz(b.map,name,sizeof(b.map));
 	b.yaw=0;
 	b.distance=192;
@@ -245,6 +317,7 @@ void CG_BrushBrowser_f(void) {
 		Com_Printf("Open funcs in a Lugormod game with other menus closed.\n");
 		return;
 	}
+	b.allMaps=qfalse;
 	ListMaps();
 	b.mode=LISTING;
 	b.pressed=qfalse;
@@ -254,6 +327,7 @@ void CG_BrushBrowser_f(void) {
 	Q_strncpyz(arg,CG_Argv(1),sizeof(arg));
 	for (i=0;i<b.count;i++) if (!Q_stricmp(arg,b.names[i])) {
 		int num=atoi(CG_Argv(2));
+		if (i>=b.loaded) { b.allMaps=qtrue; Filter(); }
 		OpenMap(b.names[i],num>0 ? num : 1);
 		break;
 	}
@@ -291,12 +365,14 @@ void CG_BrushBrowserScene(void) {
 
 static void Confirm(void) {
 	vec3_t pivot,axis[3];
+	int placement;
 	int i;
 	if (b.mode==LISTING) {
 		if (b.total) OpenMap(b.names[b.matches[b.row]],1);
 		return;
 	}
-	if (!b.valid || !b.triangles) return;
+	placement=PlacementModel();
+	if (!b.valid || !b.triangles || !placement) return;
 	if (b.mode==PREVIEW) {
 		b.mode=HOLDING;
 		cgs.cursorX=320;
@@ -305,8 +381,8 @@ static void Confirm(void) {
 	}
 	Transform(pivot,axis);
 	for (i=0;i<3;i++) VectorMA(pivot,-b.center[i],axis[i],pivot);
-	trap->SendClientCommand(va("place func_static * origin,%.1f %.1f %.1f,bspmodel,%s,model,*%d,angles,0 %.1f 0",
-		pivot[0],pivot[1],pivot[2],b.map,b.number,b.yaw));
+	trap->SendClientCommand(va("place func_static * origin,%.1f %.1f %.1f,model,*%d,angles,0 %.1f 0",
+		pivot[0],pivot[1],pivot[2],placement,b.yaw));
 	CG_BrushBrowserClose();
 }
 
@@ -338,7 +414,7 @@ qboolean CG_BrushBrowserMouse(int x,int y) {
 }
 
 qboolean CG_BrushBrowserKey(int key,qboolean down) {
-	int len=strlen(b.filter);
+	int len=(int)strlen(b.filter);
 	if (!b.mode) return qfalse;
 	if (key==A_ENTER || key==A_MOUSE1) {
 		if (!down) { b.pressed=qfalse; return qtrue; }
@@ -358,6 +434,9 @@ qboolean CG_BrushBrowserKey(int key,qboolean down) {
 	}
 	switch (key) {
 	case A_ESCAPE: CG_BrushBrowserClose(); break;
+	case A_TAB:
+		if (b.mode==LISTING) { b.allMaps=!b.allMaps; Filter(); }
+		break;
 	case A_MOUSE2:
 		if (b.mode==HOLDING) b.mode=PREVIEW;
 		else if (b.mode==PREVIEW) { ReleaseFile(); b.mode=LISTING; }
@@ -380,6 +459,10 @@ qboolean CG_BrushBrowserKey(int key,qboolean down) {
 	case A_ENTER: Confirm(); break;
 	case A_MOUSE1:
 		if (b.mode==HOLDING) Confirm();
+		else if (b.mode==LISTING && Over(148,68,344,20)) {
+			b.allMaps=cgs.cursorX>=320;
+			Filter();
+		}
 		else if (Over(148,381,99,26)) Step(-1);
 		else if (Over(393,381,99,26)) Step(1);
 		else if (Over(251,381,138,26)) Confirm();
@@ -407,30 +490,64 @@ void CG_BrushBrowserDraw(void) {
 	int i;
 	if (!b.mode) return;
 	if (!(trap->Key_GetCatcher()&KEYCATCH_CGAME)) { CG_BrushBrowserClose(); return; }
-	CG_FillRect(140,46,360,b.mode==LISTING ? 368 : 57,panel);
-	CG_FillRect(140,46,3,57,accent);
-	Label(150,55,"LUGORMOD   /   FUNC_STATIC",accent);
 	if (b.mode==LISTING) {
-		Label(370,55,va("%d / %d MAPS",b.total?b.row+1:0,b.total),colorWhite);
-		Label(150,79,b.message[0]?b.message:b.filter[0]?va("> %s_",b.filter):"Type to filter maps...",colorWhite);
-		for (i=0;i<ROWS && i+b.top<b.total;i++) {
-			int y=110+i*22;
-			if (Over(148,y,344,22) || b.row==i+b.top) CG_FillRect(148,y,344,22,focus);
-			Label(152,y+5,b.names[b.matches[b.top+i]],b.row==i+b.top?accent:colorWhite);
+		if (b.loaded!=cgs.brushSourceCount) ListMaps();
+		CG_FillRect(140,40,360,374,panel);
+		Label(150,48,"LUGORMOD   /   BRUSH BROWSER",accent);
+		Label(385,48,va("%d / %d MAPS",b.total?b.row+1:0,b.total),colorWhite);
+		for (i=0;i<2;i++) {
+			int x=148+172*i;
+			qboolean active=(qboolean)(i==b.allMaps);
+			if (active || Over(x,68,172,20)) CG_FillRect(x,68,172,20,focus);
+			if (active) CG_FillRect(x,86,172,2,accent);
+			Label(x+54,71,i?"ALL MAPS":"LOADED",active?accent:colorWhite);
 		}
+		Label(150,93,b.message[0]?b.message:b.filter[0]?va("> %s_",b.filter):"Type to filter maps...",colorWhite);
+		for (i=0;i<ROWS && i+b.top<b.total;i++) {
+			int y=110+i*22, id=b.matches[b.top+i];
+			const char *range="Preview only";
+			if (id<b.loaded) {
+				int base=cgs.brushSources[id].first, count=cgs.brushSources[id].count;
+				range=count>1 ? va("*%d - *%d",base+1,base+count-1) : "No brushes";
+			}
+			if (Over(148,y,344,22) || b.row==i+b.top) CG_FillRect(148,y,344,22,focus);
+			Label(152,y+5,va("%.34s",b.names[id]),b.row==i+b.top?accent:colorWhite);
+			Label(380,y+5,range,id<b.loaded?accent:colorWhite);
+		}
+		if (!b.total) Label(207,200,"No maps match. Backspace to edit.",colorWhite);
+		Button(251,138,"OPEN MAP");
 	} else {
-		Label(324,55,va("*%d  %d/%d visible  %.0f deg",b.number,b.selected+1,b.visibleCount,b.yaw),colorWhite);
-		Label(150,79,b.map,colorWhite);
-		if (b.clipped) Label(234,227,"Partial preview",accent);
+		brushInfo_t *info=&b.info[b.number];
+		dmodel_t *model=&b.file.models[b.number];
+		vec3_t size;
+		int placement=PlacementModel();
+		VectorSubtract(model->maxs,model->mins,size);
+		CG_FillRect(140,30,360,94,panel);
+		CG_FillRect(140,30,3,94,accent);
+		Label(150,37,va("%.28s",b.map),accent);
+		Label(343,37,va("%d/%d visible    %.0f deg",b.selected+1,b.visibleCount,b.yaw),colorWhite);
+		Label(150,54,va("Original model  *%d",b.number),colorWhite);
+		Label(321,54,placement?va("Placement model  *%d",placement):"PREVIEW ONLY",accent);
+		Label(150,71,va("%.23s   %.27s",info->classname[0]?info->classname:"Inline model",info->target),colorWhite);
+		Label(150,88,va("Size  %.0f x %.0f x %.0f%s",size[0],size[1],size[2],b.clipped?"   Partial preview":""),colorWhite);
+		Label(150,105,va("Shader  %.47s",b.material),colorWhite);
+		if (!placement) {
+			CG_FillRect(140,349,360,24,panel);
+			Label(150,355,SourceSlot(b.map)<0?"Load this map with misc_bsp to enable placement.":
+				"Model range mismatch. Reconnect before placing.",accent);
+		}
+		if (b.mode==PREVIEW) {
+			if (placement) Button(251,138,"GRAB");
+			else Label(282,388,"PREVIEW ONLY",colorWhite);
+		}
 	}
 	if (b.mode!=HOLDING) {
 		Button(148,99,"< PREV");
-		Button(251,138,b.mode==LISTING?"OPEN MAP":"GRAB");
 		Button(393,99,"NEXT >");
 	}
 	CG_FillRect(115,418,410,26,panel);
 	Label(123,425,b.mode==HOLDING?"Click place  Up/down depth  Left/right rotate  RMB back":
-		b.mode==LISTING?"Wheel scroll  PgUp/PgDn jump  Click open  Esc close":
+		b.mode==LISTING?"Tab maps   Wheel scroll   Click open   Esc close":
 		"Wheel cycle   Left/right rotate   RMB maps   Esc close",colorWhite);
 	trap->R_SetColor(NULL);
 	CG_DrawPic(cgs.cursorX-8,cgs.cursorY-8,16,16,cgs.media.selectCursor);

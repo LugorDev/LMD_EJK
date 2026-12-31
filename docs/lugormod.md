@@ -42,16 +42,18 @@ with a logged-in character as a separate gameplay test.
 
 ## Browse func_static models
 
-Use `/funcs` while connected to Lugormod. Type part of a map name, then click a map or press Enter. The browser lists local BSP files. Use `/funcs t2_rogue 38` to open a model directly.
+Open `/funcs` on a Lugormod server. The **Loaded** tab shows the current map and registered BSPs in load order. Each range includes hidden models and excludes the BSP's world model. Tab switches to **All Maps**, where you can preview local maps that have not been loaded. Use the normal `misc_bsp` workflow on the server to make them available for placement.
 
-- Scroll or click Prev and Next to cycle. Page Up and Page Down jump 12 entries.
-- The initial view scales the model to fit. Left and right arrows rotate it in 15-degree steps.
-- Click Grab or press Enter to see the full-size model. Move the mouse to position it. Up and down change distance. The wheel still cycles models.
-- In Grab mode, left-click or press Enter to submit a real placement. Right-click goes back one screen. Escape cancels.
+Type part of a map name to filter the list. Click a map or press Enter. To jump directly to an original model, use `/funcs hoth2 86`.
 
-The numbers cover inline models, including ones originally used for doors or triggers. The browser skips models with no preview geometry. The *number is the original BSP model ID. The counter tracks visible models only. Direct jumps to hidden IDs advance to the next visible model and wrap at the end. Lighting and curved surfaces are approximate. Complex previews are capped at 8192 triangles.
+- Scroll or click Prev and Next to cycle visible models. Page Up and Page Down jump 12 entries. Direct jumps skip hidden models and wrap at the end.
+- Read **Original model** for the source BSP number and **Placement model** for the number used on this server. The preview also shows the original class and name when available, size and first drawable shader.
+- Use Left and Right to turn the brush in 15-degree steps. Grab or Enter switches to full size. Move the mouse to position the brush, use Up and Down for depth and scroll to change models.
+- Left-click or press Enter again to place. Right-click goes back one screen. Escape cancels.
 
-Browsing is local. Placement uses the existing server command `place func_static * origin,...,bspmodel,...,model,*N,angles,...`. You need builder permission, the matching map on the server and a server build with bspmodel support. The server's BSP limits still apply to actual placements. Use your normal save workflow.
+The client sends a normal `place func_static * origin,...,model,*N,angles,...` with the placement number. Only the server can authorize placement. Use your normal save workflow. Preserve BSP load order when reloading saved layouts because the saved number depends on that order.
+
+On t2_trip, hoth2 model `*86` becomes `*166` when hoth2 is the first import. Loading t2_rogue before hoth2 changes it to `*215`. Additional instances of the same imported BSP reuse its range. The browser does not import maps or change server or vanilla client limits. Lighting and curved surfaces are approximate. Complex previews are capped at 8192 triangles.
 
 ## Force user weapon switching
 
