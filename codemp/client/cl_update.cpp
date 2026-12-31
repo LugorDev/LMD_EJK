@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // At start-up a worker thread looks for the newest stable release on GitHub, or
 // the newest beta with betaupdates 1, and the client prints "An update is
 // available" when it is newer than this build. /update downloads it, checks it
-// against the release's signed manifest and stages it in jofupdate/. The files
+// against the release's signed manifest and stages it in lugormod-update/. The files
 // are swapped in at the next launch, before anything has a pk3 open (Windows
 // cannot replace a file in use), and /update again restarts into it.
 //
@@ -75,7 +75,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // The manifest layout this client reads; a newer one means a newer updater.
 #define UPDATE_FORMAT		1
 // Under the install folder: download/, pending/ and the notes between starts.
-#define UPDATE_DIR			L"jofupdate"
+#define UPDATE_DIR			L"lugormod-update"
 
 #ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
 #define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4
@@ -235,6 +235,22 @@ static bool Update_Exists( const std::wstring &path ) {
 	return GetFileAttributesW( path.c_str() ) != INVALID_FILE_ATTRIBUTES;
 }
 
+// Move the entire old workspace together, including any interrupted swap.
+// Never merge two trees or create a folder just to check for updates.
+static std::wstring Update_Root( const std::wstring &dir ) {
+	const std::wstring root = dir + L"\\" UPDATE_DIR;
+	if ( dir.empty() || Update_Exists( root ) )
+		return root;
+	const std::wstring legacy = dir + L"\\jofupdate";
+	const DWORD flags = GetFileAttributesW( legacy.c_str() );
+	if ( flags != INVALID_FILE_ATTRIBUTES && ( flags & FILE_ATTRIBUTE_DIRECTORY ) &&
+		 !( flags & FILE_ATTRIBUTE_REPARSE_POINT ) ) {
+		if ( !MoveFileExW( legacy.c_str(), root.c_str(), 0 ) && !Update_Exists( root ) )
+			return legacy; // Busy on Windows. Keep using the same lock until the next start.
+	}
+	return root;
+}
+
 static bool Update_MakeDirs( const std::wstring &dir ) {
 	if ( CreateDirectoryW( dir.c_str(), NULL ) || GetLastError() == ERROR_ALREADY_EXISTS )
 		return true;
@@ -322,7 +338,7 @@ static std::vector<std::string> Update_Lines( const std::string &text ) {
 }
 
 static bool Update_Writable( const std::wstring &dir ) {
-	HANDLE probe = CreateFileW( ( dir + L"\\jofupdate-probe.tmp" ).c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+	HANDLE probe = CreateFileW( ( dir + L"\\lugormod-update-probe.tmp" ).c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
 		FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL );
 	if ( probe == INVALID_HANDLE_VALUE )
 		return false;
@@ -1155,8 +1171,8 @@ static void Update_Check( const updateSettings_t &s ) {
 
 DOWNLOAD AND STAGE (worker)
 
-jofupdate/pending/files/ holds the files that differ from the installed ones,
-and jofupdate/pending/ready.txt lists them, then the files to remove with the
+lugormod-update/pending/files/ holds the files that differ from the installed ones,
+and lugormod-update/pending/ready.txt lists them, then the files to remove with the
 size and last-write time they had when they were found to be LMD_EJK's. The swap
 renames it applying.txt and adds an "aside" line before it moves each file aside
 (Update_Swap):
@@ -1422,7 +1438,7 @@ static bool Update_Unpack( const updateSettings_t &s, const updateRelease_t &r, 
 	return ok;
 }
 
-// jofupdate/lock, held by the one client that stages, swaps or cleans up files, so a
+// lugormod-update/lock, held by the one client that stages, swaps or cleans up files, so a
 // second LMD_EJK window cannot take the staged files or the .old backups from under it.
 // Let go of when it goes out of scope, by release(), or by Windows when the process ends.
 struct updateLock_t {
@@ -1439,7 +1455,7 @@ struct updateLock_t {
 };
 
 static void Update_Download( const updateSettings_t &s, const updateRelease_t &r ) {
-	const std::wstring root = s.dir + L"\\" UPDATE_DIR;
+	const std::wstring root = Update_Root( s.dir );
 	const std::wstring downloads = root + L"\\download", pending = root + L"\\pending";
 	if ( !Update_Writable( s.dir ) || !Update_MakeDirs( root ) ) {
 		Update_Set( UPDATE_FAILED, "LMD_EJK cannot write to " + Update_Narrow( s.dir ) + ", so it cannot update itself. Download "
@@ -1691,7 +1707,7 @@ void CL_Update_ApplyPending( void ) {
 	const std::wstring dir = Update_InstallDir();
 	if ( dir.empty() )
 		return;
-	const std::wstring root = dir + L"\\" UPDATE_DIR, pending = root + L"\\pending";
+	const std::wstring root = Update_Root( dir ), pending = root + L"\\pending";
 	const std::wstring ready = pending + L"\\ready.txt", applying = pending + L"\\applying.txt";
 	if ( !Update_Exists( root ) )
 		return;
@@ -2001,7 +2017,7 @@ void CL_Update_Init( void ) {
 	if ( !s_shared )
 		s_shared = new updateShared_t;
 
-	const std::wstring installed = Update_InstallDir() + L"\\" UPDATE_DIR L"\\installed.txt";
+	const std::wstring installed = Update_Root( Update_InstallDir() ) + L"\\installed.txt";
 	std::string tag;
 	if ( Update_ReadFile( installed, &tag ) ) {
 		DeleteFileW( installed.c_str() );

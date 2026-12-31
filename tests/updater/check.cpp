@@ -456,12 +456,32 @@ static void CheckSwap( void ) {
 	WriteAll( staging + L"\\a.dll", "new a" );
 	require( Update_Swap( dir, staging, { "a.dll" }, {}, Journal( L"read-only-old" ), &moved, &error ) && ReadAll( dir + L"\\a.dll" ) == "new a",
 		"a read-only .old is replaced: " + error );
-	WriteAll( work + L"\\jofupdate\\cleanup.txt", "a.dll\n" );
+	WriteAll( work + L"\\lugormod-update\\cleanup.txt", "a.dll\n" );
 	SetFileAttributesW( ( dir + L"\\a.dll.old" ).c_str(), FILE_ATTRIBUTE_READONLY );
-	Update_CleanUp( dir, work + L"\\jofupdate" );
-	require( !Update_Exists( dir + L"\\a.dll.old" ) && !Update_Exists( work + L"\\jofupdate\\cleanup.txt" ), "clean-up deletes a read-only .old" );
+	Update_CleanUp( dir, work + L"\\lugormod-update" );
+	require( !Update_Exists( dir + L"\\a.dll.old" ) && !Update_Exists( work + L"\\lugormod-update\\cleanup.txt" ), "clean-up deletes a read-only .old" );
 
-	// One JoF window at a time stages or swaps.
+	// A fresh install stays clean. A legacy installation keeps its pending
+	// update, including the original journal format used by old clients.
+	{
+		const std::wstring game = work + L"\\migration";
+		const std::wstring oldRoot = game + L"\\jofupdate";
+		const std::wstring root = game + L"\\lugormod-update";
+		require( Update_Root( game ) == root && !Update_Exists( root ), "no updater directory on lookup" );
+		WriteAll( oldRoot + L"\\pending\\ready.txt", "jofupdate 1\ntag 1.6.2\nattempts 0\nfile x.dll\n" );
+		WriteAll( oldRoot + L"\\pending\\files\\x.dll", "staged" );
+		WriteAll( oldRoot + L"\\cleanup.txt", "a.dll\n" );
+		require( Update_Root( game ) == root && !Update_Exists( oldRoot ), "rename old updater directory" );
+		updatePending_t staged;
+		require( Update_ReadPending( root + L"\\pending\\ready.txt", &staged ) && staged.tag == "1.6.2" &&
+			ReadAll( root + L"\\pending\\files\\x.dll" ) == "staged" &&
+			ReadAll( root + L"\\cleanup.txt" ) == "a.dll\n", "migration preserves update and cleanup" );
+		WriteAll( oldRoot + L"\\cleanup.txt", "other.dll\n" );
+		require( Update_Root( game ) == root && ReadAll( root + L"\\cleanup.txt" ) == "a.dll\n" &&
+			ReadAll( oldRoot + L"\\cleanup.txt" ) == "other.dll\n", "never merge existing directories" );
+	}
+
+	// One LMD_EJK window at a time stages or swaps.
 	{
 		updateLock_t first( work );
 		updateLock_t second( work );

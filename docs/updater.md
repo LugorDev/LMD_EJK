@@ -100,8 +100,12 @@ player, so it goes in. The programs, the libraries and the pk3s in `EternalJK/`
 always go in, since the client needs them. So does every file of a manifest made
 before `since` existed.
 
+On Windows, the client renames an existing `GameData/jofupdate/`
+to `GameData/lugormod-update/` when the new folder is absent. This preserves
+pending updates and cleanup records.
+
 **Installing.** `/update` stages the files that differ from the installed ones
-in `GameData/jofupdate/pending/`. The swap happens at the next start, first thing
+in `GameData/lugormod-update/pending/`. The swap happens at the next start, first thing
 in `main()`, before anything has a pk3 open: Windows cannot replace a file that is
 in use. Each file is renamed to `<name>.old` and the new one moved into place. If
 any file fails, every one is put back and the old version starts; it is tried again
@@ -109,12 +113,12 @@ at the next start, and dropped after three failures (typically another LMD_EJK w
 holding the pk3s). After a swap the client starts the new program with the same
 command line, and the `.old` files are deleted at the following start. A staged
 update older than the running build (one installed by hand meanwhile) is dropped.
-`jofupdate/lock` keeps two LMD_EJK windows from staging, swapping or cleaning up at the
+`lugormod-update/lock` keeps two LMD_EJK windows from staging, swapping or cleaning up at the
 same time. The `.old` files stay while an update is pending, because a swap that
 was stopped needs them.
 
 A swap stopped halfway, by a crash or the power going, leaves
-`jofupdate/pending/applying.txt`. The next start finishes it, even when the new
+`lugormod-update/pending/applying.txt`. The next start finishes it, even when the new
 program went in first and is the one running. Before the swap moves a file aside,
 it notes `aside <path>` in that file's journal and writes it to the disk. So a
 resumed swap knows which `.old` files are its own backups, even for a file stopped
