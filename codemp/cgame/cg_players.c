@@ -11417,10 +11417,17 @@ qboolean CG_StaffSwapHoldGeneralSound( vec3_t origin, sfxHandle_t sound )
 
 //cg_holsteredStaffDebug prints one line per torso animation change (1 for yourself, 2 for everyone),
 //which is the quickest way to see whether the JA+ swap animation is arriving and what it is numbered
+static qboolean CG_HolsteredSaberVisible( centity_t *cent, clientInfo_t *ci, staffSwapPhase_t swapPhase );
+
 static staffSwapPhase_t CG_StaffSwapPhase( centity_t *cent, clientInfo_t *ci )
 {
-	if (cgs.serverMod == SVMOD_LMD)
-		return STAFFSWAP_NONE; // Lugormod does not use JA+ reach animations.
+	if (cgs.serverMod == SVMOD_LMD) {
+		// Reuse the empty-hand phase without triggering JA+ swap sounds.
+		if (CG_LmdClosedHolster(&cent->currentState, ci->saber, cg_lmdHolsterClosedSaber.integer) &&
+			CG_HolsteredSaberVisible(cent, ci, STAFFSWAP_ONBACK))
+			return STAFFSWAP_ONBACK;
+		return STAFFSWAP_NONE;
+	}
 	const char			*why = "";
 	float				frac = 0.0f;
 	staffSwapPhase_t	phase = CG_StaffSwapPhaseReal( cent, ci, &why, &frac );
@@ -11479,7 +11486,7 @@ static qboolean CG_HolsteredSaberVisible( centity_t *cent, clientInfo_t *ci, sta
 
 	if (cgs.serverMod == SVMOD_LMD) {
 		if (!cg_lmdHolsteredSabers.integer || !ci->saber[0].model[0] ||
-			!CG_LmdMeleeHolster(&cent->currentState, &cg.snap->ps))
+			(swapPhase != STAFFSWAP_ONBACK && !CG_LmdMeleeHolster(&cent->currentState, &cg.snap->ps)))
 			return qfalse;
 	} else if (cgs.serverMod != SVMOD_JAPLUS || (cent->currentState.eFlags & 0x1000)) {
 		return qfalse;
@@ -12237,7 +12244,18 @@ static void CG_PlayerInternal( centity_t *cent, cgProfileScope_t *profile ) {
 
 	g2HasWeapon = trap->G2API_HasGhoul2ModelOnIndex(&(cent->ghoul2), 1);
 
-	if (!g2HasWeapon && CG_StaffSwapPhase(cent, ci) == STAFFSWAP_NONE)
+	const qboolean needsHandWeapon = (qboolean)(!g2HasWeapon && CG_StaffSwapPhase(cent, ci) == STAFFSWAP_NONE);
+	if (needsHandWeapon &&
+		cgs.serverMod == SVMOD_LMD && cent->currentState.weapon == WP_SABER &&
+		cent->weapon == WP_SABER && cent->ghoul2weapon && !cent->torsoBolt &&
+		!cent->currentState.saberInFlight && cent->currentState.saberEntityNum &&
+		!(cent->currentState.eFlags & EF_DEAD)) {
+		// Restore both hands when reigniting or disabling closed-saber holstering.
+		CG_CopyG2WeaponInstance(cent, WP_SABER, cent->ghoul2);
+		g2HasWeapon = trap->G2API_HasGhoul2ModelOnIndex(&(cent->ghoul2), 1);
+	}
+
+	if (needsHandWeapon && !g2HasWeapon)
 	{ //force a redup of the weapon instance onto the client instance - but not mid swap, where the
 	  //empty hand is deliberate. Forgetting the weapon there makes the next weapon check think he has
 	  //just drawn it: it bolts the hilt straight back into the hand and sounds the ignition, both of
@@ -14657,6 +14675,8 @@ stillDoSaber:
 	  //above without that local being put straight again, so it goes stale just when this fires.
 	  //Normally this only has anything to take off on the frame the reach begins - the bolting back
 	  //on is held off for the rest of it.
+		if (cgs.serverMod == SVMOD_LMD && trap->G2API_HasGhoul2ModelOnIndex(&(cent->ghoul2), 2))
+			trap->G2API_RemoveGhoul2Model(&(cent->ghoul2), 2);
 		trap->G2API_RemoveGhoul2Model(&(cent->ghoul2), 1);
 		g2HasWeapon = qfalse;
 	}

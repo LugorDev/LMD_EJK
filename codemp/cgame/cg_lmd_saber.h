@@ -36,6 +36,23 @@ static void CG_LmdScaleSaber(lmdSaberSize_t *base, saberInfo_t *saber, int perce
 	base->percent = percent;
 }
 
+// An equipped saber is explicit in both local and remote snapshots. Leave
+// it in hand while any blade is active, including during retraction.
+static qboolean CG_LmdClosedHolster(const entityState_t *es, const saberInfo_t *sabers, int enabled)
+{
+	if (!enabled || es->eType != ET_PLAYER || es->weapon != WP_SABER ||
+		es->saberHolstered != 2 || es->saberInFlight || !es->saberEntityNum ||
+		(es->eFlags & (EF_DEAD | EF_NODRAW)))
+		return qfalse;
+	for (int i = 0; i < MAX_SABERS; ++i) {
+		for (int j = 0; j < sabers[i].numBlades; ++j) {
+			if (sabers[i].blade[j].length > 0)
+				return qfalse;
+		}
+	}
+	return qtrue;
+}
+
 // Jedi and Sith share PROF_JEDI (3). Remote players have no stats array
 // in snapshots, so use the explicit Lugormod entity flag for them.
 static qboolean CG_LmdMeleeHolster(const entityState_t *es, const playerState_t *viewer)

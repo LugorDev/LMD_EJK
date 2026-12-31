@@ -68,8 +68,10 @@ resetting scale, a partially extended blade and switching sabers.
 ## Holstered sabers on Lugormod
 
 With `cg_lmdHolsteredSabers 1` (default), Jedi and Sith display their
-hilts when melee is equipped. Switching off an equipped saber leaves
-the hilt in hand. Set the cvar to 0 to disable the display. The existing
+hilts when melee is equipped. Set `cg_lmdHolsterClosedSaber 1` to also
+holster an equipped saber once all its blades have retracted. Its default
+of 0 keeps a switched-off saber in hand. Both options are client-side.
+Set `cg_lmdHolsteredSabers 0` to disable both displays. The existing
 cp_pluginDisable bit 29 disables all holsters. Bit 9 moves a staff to the hip.
 The local player uses the profession stat. Other players require a server
 that sends the Jedi/Sith melee flag in entityState.userInt3.
