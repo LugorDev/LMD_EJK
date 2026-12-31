@@ -7538,7 +7538,14 @@ static qboolean PM_LugormodCanStand( void )
 	maxs[2] = 0;
 	pm->trace( &trace, pm->ps->origin, pm->mins, maxs, end, pm->ps->clientNum, pm->tracemask );
 
-	return (qboolean)(!trace.allsolid && trace.fraction >= 1.0f);
+	if (trace.allsolid || trace.fraction < 1.0f)
+		return qfalse;
+
+	// Match Lugormod's full standing hull check on rotated inline models.
+	maxs[2] = pm->ps->standheight;
+	pm->trace(&trace, pm->ps->origin, pm->mins, maxs, pm->ps->origin,
+		pm->ps->clientNum, pm->tracemask);
+	return (qboolean)(!trace.startsolid && !trace.allsolid && trace.fraction >= 1.0f);
 }
 
 //returns qtrue when the bounds need setting again
