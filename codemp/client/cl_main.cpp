@@ -216,7 +216,6 @@ char cl_reconnectArgs[MAX_OSPATH] = {0};
 // Structure containing functions exported from refresh DLL
 refexport_t	*re = NULL;
 static void	*rendererLib = NULL;
-drawChatGif_t cl_drawChatGif;
 static char	activeRendererName[MAX_QPATH] = { 0 };
 
 ping_t	cl_pinglist[MAX_PINGREQUESTS];
@@ -3247,7 +3246,6 @@ void CL_Frame ( int msec ) {
 #endif
 
 	CL_Update_Frame();
-	CL_SJK_Frame();
 }
 
 
@@ -3302,7 +3300,6 @@ static void CL_ShutdownRef( qboolean restarting ) {
 	re = NULL;
 
 	if ( rendererLib != NULL ) {
-		cl_drawChatGif = NULL;
 		Sys_UnloadDll (rendererLib);
 		rendererLib = NULL;
 	}
@@ -3336,8 +3333,6 @@ void CL_InitRenderer( void ) {
 
 	cls.whiteShader = re->RegisterShader( "white" );
 	cls.consoleShader = re->RegisterShader("console");
-	cls.conIconShaders[CON_ICON_SJK] = re->RegisterShaderNoMip("gfx/sjk/sjk");
-	cls.conIconShaders[CON_ICON_EJK] = re->RegisterShaderNoMip("gfx/sjk/ejk");
 
 	CL_UpdateWidescreen();
 
@@ -3546,7 +3541,6 @@ void CL_InitRef( void ) {
 	memset( &ri, 0, sizeof( ri ) );
 
 	GetRefAPI = (GetRefAPI_t)Sys_LoadFunction( rendererLib, "GetRefAPI" );
-	cl_drawChatGif = (drawChatGif_t)Sys_LoadFunction( rendererLib, "DrawChatGif" );
 	if ( !GetRefAPI )
 		Com_Error( ERR_FATAL, "Can't load symbol GetRefAPI: '%s'", Sys_LibraryError() );
 
@@ -4474,7 +4468,6 @@ void CL_Init( void ) {
 #endif
 
 	CL_Update_Init();
-	CL_SJK_Init();
 
 	Com_Printf( "----- Client Initialization Complete -----\n" );
 }
@@ -4554,7 +4547,6 @@ void CL_Shutdown( void ) {
 #endif
 
 	CL_Update_Shutdown();
-	CL_SJK_Shutdown();
 
 	CL_ShutdownInput();
 	Con_Shutdown();

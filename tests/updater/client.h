@@ -18,6 +18,7 @@ typedef enum { qfalse, qtrue } qboolean;
 #define JOF_RELEASE_TAG		"1.6.1-beta.119"
 
 #define CVAR_ARCHIVE_ND		0x1u
+#define CVAR_ROM 64u
 #define CVAR_INIT			0x10u
 #define CVAR_TEMP			0x100u
 #define CVAR_PROTECTED		0x8000u

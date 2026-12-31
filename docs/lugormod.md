@@ -73,3 +73,24 @@ the hilt in hand. Set the cvar to 0 to disable the display. The existing
 cp_pluginDisable bit 29 disables all holsters. Bit 9 moves a staff to the hip.
 The local player uses the profession stat. Other players require a server
 that sends the Jedi/Sith melee flag in entityState.userInt3.
+
+## Lugormod on Windows
+
+From the main menu choose **Lugormod**, or type `/lugormod` while disconnected.
+The panel shows the current map and player count for play.lugormod.com.
+It checks the server tracker every ten seconds while open.
+A tracker outage leaves Join Server available.
+
+All missing packs start selected when the panel opens. Untick individual packs or use
+**Select All** and **Clear All**, then choose **Install selected**. Refresh keeps your choices. Click **Cancel download** to stop the queue and keep completed files.
+**Refresh** checks the launcher catalog and scans the EternalJK folder beside
+the client. An existing file with different contents is marked **Local copy**
+and stays untouched. **Join Server** reloads newly installed PK3s before
+connecting. Restart the game to reload menu graphics and other cached assets.
+**Client update** runs the existing signed Windows updater.
+
+The menu supports the five reviewed packs in `codemp/client/cl_lugormod.inl`.
+The server cannot supply arbitrary paths or authorize new downloads. For a pack
+revision, inspect the new PK3 and update the version, size, SHA-512 and menu
+description in the next client release. The primary host is nexilo.org with
+lugormod.com as the fallback for a missing file. The tracker is pt.dogi.us.

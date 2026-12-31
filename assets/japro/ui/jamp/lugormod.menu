@@ -1,0 +1,532 @@
+{
+    menuDef {
+        name "lugormod"
+        fullScreen 1
+        rect 0 0 640 480
+        visible 0
+        focusColor 1 1 1 1
+        onOpen { exec "lugormod open" ; }
+        onClose { exec "lugormod close" ; }
+        onESC { close lugormod ; open main ; }
+
+        itemDef {
+            name backdrop
+            style WINDOW_STYLE_SHADER
+            rect 0 0 640 480
+            background "gfx/menus/main_background"
+            forecolor 1 1 1 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name edges
+            style WINDOW_STYLE_FILLED
+            rect 0 0 640 480
+            backcolor .012 .02 .065 .80
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name panel
+            style WINDOW_STYLE_FILLED
+            rect 35 24 570 432
+            backcolor .018 .028 .066 .94
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name topline
+            style WINDOW_STYLE_FILLED
+            rect 35 24 570 2
+            backcolor .94 .62 .19 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name title
+            type ITEM_TYPE_TEXT
+            rect 56 39 200 32
+            text "LUGORMOD"
+            font 4
+            textscale 1.65
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor 1 .73 .22 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name host
+            type ITEM_TYPE_TEXT
+            rect 57 77 222 24
+            text "play.lugormod.com"
+            font 4
+            textscale 0.87
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .95 .97 1 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name server
+            type ITEM_TYPE_TEXT
+            rect 57 100 390 24
+            cvar "cl_lugormodServer"
+            font 4
+            textscale 0.97
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .38 .89 .95 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name playbg
+            style WINDOW_STYLE_FILLED
+            rect 451 68 132 39
+            backcolor .08 .26 .33 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name join
+            type ITEM_TYPE_BUTTON
+            rect 451 68 132 39
+            text "JOIN SERVER"
+            font 4
+            textscale 0.94
+            textalign ITEM_ALIGN_CENTER
+            textalignx 66
+            textaligny 8
+            forecolor .38 .89 .95 1
+            visible 1
+            action { exec "lugormod join" ; }
+        }
+
+        itemDef {
+            name packs
+            type ITEM_TYPE_TEXT
+            rect 57 139 220 24
+            text "OPTIONAL PACKS"
+            font 4
+            textscale 0.76
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .71 .82 .98 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name all
+            type ITEM_TYPE_BUTTON
+            rect 249 139 110 24
+            text "Select All"
+            font 4
+            textscale 0.8
+            textalign ITEM_ALIGN_CENTER
+            textalignx 55
+            textaligny 0
+            forecolor 1 .73 .22 1
+            visible 1
+            action { exec "lugormod all" ; }
+        }
+
+        itemDef {
+            name none
+            type ITEM_TYPE_BUTTON
+            rect 359 139 110 24
+            text "Clear All"
+            font 4
+            textscale 0.8
+            textalign ITEM_ALIGN_CENTER
+            textalignx 55
+            textaligny 0
+            forecolor 1 .73 .22 1
+            visible 1
+            action { exec "lugormod none" ; }
+        }
+
+        itemDef {
+            name refresh
+            type ITEM_TYPE_BUTTON
+            rect 469 139 110 24
+            text "Refresh"
+            font 4
+            textscale 0.8
+            textalign ITEM_ALIGN_CENTER
+            textalignx 55
+            textaligny 0
+            forecolor 1 .73 .22 1
+            visible 1
+            action { exec "lugormod refresh" ; }
+        }
+
+        itemDef {
+            name row0
+            style WINDOW_STYLE_FILLED
+            rect 51 165 538 38
+            backcolor .09 .14 .24 .83
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name pack0
+            type ITEM_TYPE_BUTTON
+            rect 61 165 513 38
+            text "Lugormod Core Pack"
+            font 4
+            textscale 0.97
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .95 .97 1 1
+            visible 1
+            action { exec "lugormod 1" ; }
+        }
+
+        itemDef {
+            name detail0
+            type ITEM_TYPE_TEXT
+            rect 61 185 382 16
+            text "HD fonts, icons, loading screens, skins and sabers   /   506 MB"
+            font 4
+            textscale 0.72
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .71 .82 .98 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name state0
+            type ITEM_TYPE_TEXT
+            rect 446 171 134 24
+            cvar "cl_lugormodRow0"
+            font 4
+            textscale 0.92
+            textalign ITEM_ALIGN_CENTER
+            textalignx 67
+            textaligny 0
+            forecolor .38 .89 .95 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name row1
+            style WINDOW_STYLE_FILLED
+            rect 51 205 538 38
+            backcolor .06 .1 .18 .83
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name pack1
+            type ITEM_TYPE_BUTTON
+            rect 61 205 513 38
+            text "Boonta Eve Speedway"
+            font 4
+            textscale 0.97
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .95 .97 1 1
+            visible 1
+            action { exec "lugormod 2" ; }
+        }
+
+        itemDef {
+            name detail1
+            type ITEM_TYPE_TEXT
+            rect 61 225 382 16
+            text "Map by Sith-J-Culley   /   11 MB"
+            font 4
+            textscale 0.72
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .71 .82 .98 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name state1
+            type ITEM_TYPE_TEXT
+            rect 446 211 134 24
+            cvar "cl_lugormodRow1"
+            font 4
+            textscale 0.92
+            textalign ITEM_ALIGN_CENTER
+            textalignx 67
+            textaligny 0
+            forecolor .38 .89 .95 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name row2
+            style WINDOW_STYLE_FILLED
+            rect 51 245 538 38
+            backcolor .09 .14 .24 .83
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name pack2
+            type ITEM_TYPE_BUTTON
+            rect 61 245 513 38
+            text "Christmas in Whoville"
+            font 4
+            textscale 0.97
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .95 .97 1 1
+            visible 1
+            action { exec "lugormod 3" ; }
+        }
+
+        itemDef {
+            name detail2
+            type ITEM_TYPE_TEXT
+            rect 61 265 382 16
+            text "Map by Onobi Foondu   /   20 MB"
+            font 4
+            textscale 0.72
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .71 .82 .98 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name state2
+            type ITEM_TYPE_TEXT
+            rect 446 251 134 24
+            cvar "cl_lugormodRow2"
+            font 4
+            textscale 0.92
+            textalign ITEM_ALIGN_CENTER
+            textalignx 67
+            textaligny 0
+            forecolor .38 .89 .95 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name row3
+            style WINDOW_STYLE_FILLED
+            rect 51 285 538 38
+            backcolor .06 .1 .18 .83
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name pack3
+            type ITEM_TYPE_BUTTON
+            rect 61 285 513 38
+            text "Yavin Temple"
+            font 4
+            textscale 0.97
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .95 .97 1 1
+            visible 1
+            action { exec "lugormod 4" ; }
+        }
+
+        itemDef {
+            name detail3
+            type ITEM_TYPE_TEXT
+            rect 61 305 382 16
+            text "Map by MagSul   /   7 MB"
+            font 4
+            textscale 0.72
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .71 .82 .98 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name state3
+            type ITEM_TYPE_TEXT
+            rect 446 291 134 24
+            cvar "cl_lugormodRow3"
+            font 4
+            textscale 0.92
+            textalign ITEM_ALIGN_CENTER
+            textalignx 67
+            textaligny 0
+            forecolor .38 .89 .95 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name row4
+            style WINDOW_STYLE_FILLED
+            rect 51 325 538 38
+            backcolor .09 .14 .24 .83
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name pack4
+            type ITEM_TYPE_BUTTON
+            rect 61 325 513 38
+            text "Sith Council v3"
+            font 4
+            textscale 0.97
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .95 .97 1 1
+            visible 1
+            action { exec "lugormod 5" ; }
+        }
+
+        itemDef {
+            name detail4
+            type ITEM_TYPE_TEXT
+            rect 61 345 382 16
+            text "Map by Kahn   /   22 MB"
+            font 4
+            textscale 0.72
+            textalign ITEM_ALIGN_LEFT
+            textalignx 0
+            textaligny 0
+            forecolor .71 .82 .98 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name state4
+            type ITEM_TYPE_TEXT
+            rect 446 331 134 24
+            cvar "cl_lugormodRow4"
+            font 4
+            textscale 0.92
+            textalign ITEM_ALIGN_CENTER
+            textalignx 67
+            textaligny 0
+            forecolor .38 .89 .95 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name status
+            type ITEM_TYPE_TEXT
+            rect 51 372 538 24
+            cvar "cl_lugormodStatus"
+            font 4
+            textscale 0.9
+            textalign ITEM_ALIGN_CENTER
+            textalignx 269
+            textaligny 0
+            forecolor .71 .82 .98 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name installbg
+            style WINDOW_STYLE_FILLED
+            rect 404 405 185 34
+            backcolor .29 .19 .07 1
+            visible 1
+            decoration
+        }
+
+        itemDef {
+            name back
+            type ITEM_TYPE_BUTTON
+            rect 50 405 69 34
+            text "Back"
+            font 4
+            textscale 0.85
+            textalign ITEM_ALIGN_CENTER
+            textalignx 34
+            textaligny 8
+            forecolor 1 .73 .22 1
+            visible 1
+            action { close lugormod ; open main ; }
+        }
+
+        itemDef {
+            name client
+            type ITEM_TYPE_BUTTON
+            rect 122 405 133 34
+            text "Client update"
+            font 4
+            textscale 0.81
+            textalign ITEM_ALIGN_CENTER
+            textalignx 66
+            textaligny 8
+            forecolor .71 .82 .98 1
+            visible 1
+            action { exec "lugormod update" ; }
+        }
+
+        itemDef {
+            name cancel
+            type ITEM_TYPE_BUTTON
+            rect 255 405 145 34
+            text "Cancel download"
+            font 4
+            textscale 0.79
+            textalign ITEM_ALIGN_CENTER
+            textalignx 72
+            textaligny 8
+            forecolor .71 .82 .98 1
+            visible 1
+            action { exec "lugormod cancel" ; }
+        }
+
+        itemDef {
+            name install
+            type ITEM_TYPE_BUTTON
+            rect 404 405 185 34
+            text "INSTALL SELECTED"
+            font 4
+            textscale 0.82
+            textalign ITEM_ALIGN_CENTER
+            textalignx 92
+            textaligny 8
+            forecolor 1 .73 .22 1
+            visible 1
+            action { exec "lugormod install" ; }
+        }
+    }
+}

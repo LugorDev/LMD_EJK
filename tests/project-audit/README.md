@@ -16,9 +16,7 @@ logs/results, and exits unsuccessfully if configuration, compilation or any
 applicable CTest suite fails, including a suite with no registered tests. The
 renderer CI runs this discovery on Windows/Linux/macOS.
 
-`sjk-chat` and `updater` are explicitly Windows-only: their CMake files reject
-`NOT WIN32`, and they test native Windows client implementations using WinHTTP
-(plus BCrypt/Shell32 for chat). On other hosts the runner records each as
+The `updater` test requires Windows and WinHTTP. On other hosts the runner records it as
 `status: platform-skipped`, `passed: null`, with the reason in `results.json`
 and its log. Skips count separately from passes/failures; the pass denominator
 contains every applicable suite. At checkpoint `8cc641a`, 30 suites were discovered:

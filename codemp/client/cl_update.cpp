@@ -1144,8 +1144,8 @@ static void Update_Check( const updateSettings_t &s ) {
 
 	if ( best )
 		Update_Set( UPDATE_AVAILABLE, std::string(), best );
-	else if ( !error.empty() && !haveStable && !haveBeta )
-		Update_Set( UPDATE_FAILED, error );
+	else if ( !haveStable || ( s.beta && !haveBeta && !error.empty() ) )
+		Update_Set( UPDATE_FAILED, error.empty() ? "No verified stable release found." : error );
 	else
 		Update_Set( UPDATE_UP_TO_DATE );
 }
@@ -1972,7 +1972,25 @@ static void CL_Update_f( void ) {
 	}
 }
 
+// The main menu uses the same signed release check and command as /update.
+static const char *Update_MenuLabel( updateState_t state ) {
+	switch ( state ) {
+	case UPDATE_CHECKING:    return "CHECKING...";
+	case UPDATE_UP_TO_DATE:  return "^2UP TO DATE";
+	case UPDATE_AVAILABLE:   return "^1UPDATE CLIENT";
+	case UPDATE_DOWNLOADING: return "DOWNLOADING";
+	case UPDATE_STAGED:      return "^3RESTART NOW";
+	case UPDATE_FAILED:      return "RETRY UPDATE";
+	case UPDATE_DISABLED:    return "UNAVAILABLE";
+	default:                 return "CHECK UPDATE";
+	}
+}
+
+#include "cl_lugormod.inl"
+
 void CL_Update_Init( void ) {
+	Lugormod::Init();
+	Cvar_Get( "cl_updateLabel", Update_MenuLabel( UPDATE_IDLE ), CVAR_ROM );
 	cl_betaUpdates = Cvar_Get( "betaupdates", "0", CVAR_ARCHIVE_ND | CVAR_PROTECTED, "1: /update also offers beta releases, 0: stable releases only" );
 	cl_updateCheck = Cvar_Get( "cl_updateCheck", "1", CVAR_ARCHIVE_ND | CVAR_PROTECTED, "Look for a newer LMD_EJK release at start-up" );
 	cl_updateAs = Cvar_Get( "cl_updateAs", "", CVAR_TEMP | CVAR_PROTECTED, "Testing: look for updates as if this build were that release tag" );
@@ -1999,6 +2017,7 @@ void CL_Update_Init( void ) {
 }
 
 void CL_Update_Frame( void ) {
+	Lugormod::Frame();
 	if ( !s_shared )
 		return;
 
@@ -2019,8 +2038,10 @@ void CL_Update_Frame( void ) {
 		}
 	}
 
+	Lugormod::ClientStatus( state, done, total );
 	if ( generation != s_seenGeneration ) {
 		s_seenGeneration = generation;
+		Cvar_Set( "cl_updateLabel", Update_MenuLabel( state ) );
 		Update_Report( state, message, release );
 	}
 
@@ -2052,6 +2073,7 @@ void CL_Update_Shutdown( void ) {
 	Cmd_RemoveCommand( "update" );
 
 	s_cancel = true;
+	Lugormod::Shutdown();
 	if ( s_worker ) {
 		for ( int i = 0; i < 300 && s_busy; i++ )
 			Sleep( 10 );
@@ -2082,6 +2104,7 @@ void CL_Update_ApplyPending( void ) {
 }
 
 void CL_Update_Init( void ) {
+	Cvar_Get( "cl_updateLabel", "RELEASES", CVAR_ROM );
 	Cmd_AddCommand( "update", CL_Update_f, "Download and install the newest LMD_EJK release" );
 }
 

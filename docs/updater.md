@@ -17,6 +17,13 @@ the Jedi Academy folder. Older development builds cannot use this update feed.
 
 ## What players see
 
+On Windows the main menu shows **UP TO DATE** in green after a successful
+check or **UPDATE CLIENT** in red when a newer signed release is available.
+Clicking the button runs `/update`. After the download, click **RESTART NOW**
+to install, or leave installation until the next launch. **RETRY UPDATE**
+means the check or download failed. With automatic checks off, click
+**CHECK UPDATE** to check and download an available release.
+
 - At start-up the client looks for a newer release. When there is one, the console
   says `An update is available (LMD_EJK 1.6.2). Type /update to update.`, and says it
   again the first time the player is in a match, where the notify lines show it.

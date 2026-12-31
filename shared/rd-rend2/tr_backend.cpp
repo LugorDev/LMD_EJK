@@ -1617,7 +1617,7 @@ Stretches a raw 32 bit power of 2 bitmap image over the given screen rectangle.
 Used for cinematics.
 =============
 */
-static void R_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty, bool waitForGpu) {
+void RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty) {
 	int			i, j;
 	int			start, end;
 	vec4_t quadVerts[4];
@@ -1632,9 +1632,8 @@ static void R_StretchRaw (int x, int y, int w, int h, int cols, int rows, const 
 		RB_EndSurface();
 	}
 
-	// Keep the explicit synchronization used by cinematics.
-	if ( waitForGpu )
-		qglFinish();
+	// we definately want to sync every frame for the cinematics
+	qglFinish();
 
 	start = 0;
 	if ( r_speeds->integer ) {
@@ -1686,15 +1685,6 @@ static void R_StretchRaw (int x, int y, int w, int h, int cols, int rows, const 
 
 	RB_InstantQuad2(quadVerts, texCoords);
 }
-void RE_StretchRaw ( int x, int y, int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty ) {
-	R_StretchRaw( x, y, w, h, cols, rows, data, client, dirty, true );
-}
-
-extern "C" Q_EXPORT void QDECL DrawChatGif( int x, int y, int w, int h, int cols, int rows, const byte *data ) {
-	// Cinematics use slots 0 through 15. GL orders the upload and draw.
-	R_StretchRaw( x, y, w, h, cols, rows, data, 16, qtrue, false );
-}
-
 
 void RE_UploadCinematic (int cols, int rows, const byte *data, int client, qboolean dirty) {
 

@@ -9,6 +9,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # Beside this test's client.h and jofupdatekey.h, cl_update.cpp builds against
 # them instead of the engine's.
 configure_file("${repo}/codemp/client/cl_update.cpp" "cl_update.cpp" COPYONLY)
+configure_file("${repo}/codemp/client/cl_lugormod.inl" "cl_lugormod.inl" COPYONLY)
 configure_file(client.h client.h COPYONLY)
 configure_file(jofupdatekey.h jofupdatekey.h COPYONLY)
 

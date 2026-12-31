@@ -39,7 +39,7 @@ typedef struct {
     char string[MAX_STRING_CHARS];
     int time, lines;
     qboolean isPrivate;
-    qboolean indented, sjk;
+    qboolean indented;
     int icon;
     chatBoxEmoji_t emoji[MAX_CHATBOX_ITEM_EMOJIS];
 } chatBoxItem_t;
@@ -106,9 +106,6 @@ static struct {
 } imports = {Argv, Argc, Print, Sound, Localize, Error, KeyCatcher, SetColor}, *trap = &imports;
 static void CG_DrawPic(float x, float y, float w, float h, int shader) {}
 static qboolean CG_CompactScoreboard(void) { return qfalse; }
-// This suite exercises ordinary server chat; SJK interception/layout has its own suite.
-static qboolean CG_SJKServerLine(const char *text, qboolean isPrivate, int sender) { return qfalse; }
-static void CG_SJKChatBoxPaint(const chatBoxItem_t *item, float x, float y, float width, float scale) { CHECK(0); }
 static void CG_Text_Paint(float x, float y, float scale, const float *color,
     const char *text, float adjust, int limit, int style, int font) {
     CHECK(drawn < MAX_CHATBOX_ITEMS);

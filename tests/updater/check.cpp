@@ -5,6 +5,9 @@
 //
 //   updater_check <repo> <python> <work dir>
 
+struct cvar_t;
+const char *Cmd_Argv( int ) { return ""; }
+cvar_t *Cvar_Set( const char *, const char * ) { return nullptr; }
 #include "cl_update.cpp"	// the copy beside this test's client.h
 
 #include <map>
@@ -631,6 +634,33 @@ static void CheckPending( void ) {
 	}
 }
 
+static void CheckLugormod() {
+	using namespace Lugormod;
+	Result scan;
+	require( MissingMask( scan ) == (1u << count) - 1, "all missing packs selected" );
+	scan.state[0] = Installed;
+	scan.state[1] = Local;
+	scan.state[2] = Changed;
+	require( MissingMask( scan ) == ((1u << count) - 1) - 7u, "only missing packs selectable" );
+	unsigned choices = MissingMask( scan ) & ~(1u << 3);
+	require( (choices & MissingMask( scan )) == choices && !(choices & (1u << 3)), "refresh keeps unticked packs excluded" );
+	require( ServerInfo( R"({"serverInfo":{"mapname":"mp/ffa3","maxPlayers":"32"},"players":[{},{}]})" )
+		== "mp/ffa3     /     2 of 32 players", "Lugormod shows live map and players" );
+	require( ServerInfo( R"({"serverInfo":{"mapname":"^1spoof","maxPlayers":32},"players":[]})" )
+		== "Server status unavailable", "Lugormod filters control codes" );
+	require( ServerInfo( "{}" ) == ServerInfo( "bad json" ), "Lugormod accepts a missing tracker" );
+	uint8_t digest[64];
+	for ( const Pack &pack : packs ) {
+		require( Update_ParseHex( pack.digest, digest, sizeof( digest ) ), "Lugormod content hash" );
+		require( Update_ValidPath( std::string( "EternalJK/" ) + pack.file ), "Lugormod content path" );
+	}
+	std::wstring path = Update_Join( work, packs[0].file );
+	WriteAll( path, "custom" );
+	require( !Matches( packs[0], path ), "Lugormod detects custom copies" );
+	require( !Download( packs[0], work, path ) && ReadAll( path ) == "custom", "Lugormod never replaces a local file" );
+	DeleteFileW( path.c_str() );
+}
+
 int main( int argc, char **argv ) {
 	if ( argc != 4 ) {
 		fprintf( stderr, "usage: updater_check <repo> <python> <work dir>\n" );
@@ -641,6 +671,11 @@ int main( int argc, char **argv ) {
 	Update_RemoveTree( work );
 	require( Update_MakeDirs( work ), "make the work folder" );
 
+	require( !strcmp( Update_MenuLabel( UPDATE_UP_TO_DATE ), "^2UP TO DATE" ), "verified current release is green" );
+	require( !strcmp( Update_MenuLabel( UPDATE_AVAILABLE ), "^1UPDATE CLIENT" ), "available release is red" );
+	require( !strcmp( Update_MenuLabel( UPDATE_FAILED ), "RETRY UPDATE" ), "failed lookup offers retry" );
+	require( !strcmp( Update_MenuLabel( UPDATE_STAGED ), "^3RESTART NOW" ), "staged release offers restart" );
+	CheckLugormod();
 	CheckVersions();
 	CheckPaths();
 	CheckManifests( argv[1], argv[2] );

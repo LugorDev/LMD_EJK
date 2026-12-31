@@ -11,7 +11,7 @@ enum { qfalse, qtrue };
 struct cvar_t { int integer; };
 static cvar_t *cl_discordRichPresence;
 static struct { qboolean discordInitialized; int sentinel; } cls;
-static int disconnects, shutdowns, sounds, discordShutdowns, updates, chat;
+static int disconnects, shutdowns, sounds, discordShutdowns, updates;
 static int input, console, runningResets, catchers, warnings, deletions;
 static bool recurse;
 
@@ -36,7 +36,6 @@ static void S_Shutdown() { ++sounds; }
 static void Cmd_RemoveCommand(const char *) {}
 static void CL_DiscordShutdown() { ++discordShutdowns; }
 static void CL_Update_Shutdown() { ++updates; }
-static void CL_SJK_Shutdown() { ++chat; }
 static void CL_ShutdownInput() { ++input; }
 static void Con_Shutdown() { ++console; }
 static void Cvar_Set(const char *name, const char *value) {
@@ -86,7 +85,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < passes; ++i) CL_Shutdown();
         Require(discordShutdowns == expectedDiscord, "Wrong Discord shutdown count");
         Require(disconnects == passes && shutdowns == passes && sounds == passes &&
-                updates == passes && chat == passes && input == passes &&
+                updates == passes && input == passes &&
                 console == passes && runningResets == passes && catchers == passes,
                 "Client cleanup did not finish exactly once per shutdown");
         Require(!G2VertSpaceClient && deletions == 1, "Vertex space was not freed exactly once");

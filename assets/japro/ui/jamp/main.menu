@@ -469,46 +469,44 @@
 		}
 
 //----------------------------------------------------------------------------------------------
-//	JOF MAIN MENU BUTTONS: CHAT, on the bar under the ring to the left; the bar to the right
-//	is kept for the next one
-//----------------------------------------------------------------------------------------------
-		// SJK chat (sjkchat.menu): with SJK players, on any server or none
-		itemDef 
-		{
-			name				chatbutton
-			group				main_button
-			text				"CHAT"
-			descText			"Talk with SJK and JoF players, in a match or not."
-			style				WINDOW_STYLE_EMPTY
-			type				ITEM_TYPE_BUTTON
-			rect				97.8 375 130 24
-			textaligny			0
-			font				3
-			textscale			1.1
-			textalign			ITEM_ALIGN_CENTER
-			textstyle			0
-			textalignx			65
-			forecolor			1 .682 0 1
-			cvarTest			"cl_sjkChatUI"
-			showCvar			{ "1" }
-			visible				1
+// Update and Lugormod on the lower bars
+        itemDef {
+            name updatebutton
+            group main_button
+            cvar "cl_updateLabel"
+            descText "Check for updates, download a new client or restart to install it."
+            type ITEM_TYPE_BUTTON
+            rect 92 375 142 24
+            font 3
+            textscale 0.88
+            textalign ITEM_ALIGN_CENTER
+            textalignx 71
+            forecolor 1 .682 0 1
+            visible 1
+            mouseEnter { show button_glow ; setitemrect button_glow 93 373 210 32 ; }
+            mouseExit { hide button_glow ; }
+            action { play "sound/interface/button1.wav" ; exec "update" ; }
+        }
 
-			mouseEnter 
-			{ 
-				show			button_glow 
-				setitemrect		button_glow	93 373 210 32
-			}
-			mouseExit 
-			{ 
-				hide			button_glow 
-			}	  	  
-			action 
-			{ 
-				play			"sound/interface/button1.wav" ; 
-				close			all ; 
-				open			sjkchat
-			}
-		}
+        itemDef {
+            name lugormodbutton
+            group main_button
+            text "LUGORMOD"
+            descText "Join Lugormod and install optional packs."
+            type ITEM_TYPE_BUTTON
+            rect 412 375 130 24
+            font 3
+            textscale 1.1
+            textalign ITEM_ALIGN_CENTER
+            textalignx 65
+            forecolor 1 .682 0 1
+            cvarTest "cl_lugormodUI"
+            showCvar { "1" }
+            visible 1
+            mouseEnter { show button_glow ; setitemrect button_glow 342 373 210 32 ; }
+            mouseExit { hide button_glow ; }
+            action { close all ; open lugormod ; }
+        }
 
 //----------------------------------------------------------------------------------------------
 //	OTHER MAIN MENU BUTTONS

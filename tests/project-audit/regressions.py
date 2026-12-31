@@ -25,7 +25,6 @@ cmake_args = args.cmake_args[1:] if args.cmake_args[:1] == ['--'] else args.cmak
 # exercise Windows-native client implementations. Never infer skips from a
 # configuration/test failure: unknown or newly failing suites must still fail.
 windows_only = {
-    'sjk-chat': 'tests/sjk-chat/CMakeLists.txt requires WIN32; cl_sjk.cpp uses WinHTTP, BCrypt and Shell32',
     'updater': 'tests/updater/CMakeLists.txt requires WIN32; cl_update.cpp uses WinHTTP',
 }
 results = []

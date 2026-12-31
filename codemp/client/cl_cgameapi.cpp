@@ -118,23 +118,6 @@ int CGVM_LastWhisperer(void) {
 	return cge->LastWhisperer();
 }
 
-// SJK chat lines (cl_sjk.cpp) go to the chat box of a cgame that asked for them; one
-// that never did, as a server mod's, leaves them to the console. Cleared when the
-// cgame unloads (CL_UnbindCGame), so it never names code that is gone.
-static void (*cl_sjkChatSink)( const sjkChatLine_t *line );
-
-static void CL_SJK_SetChatSink( void (*sink)( const sjkChatLine_t *line ) ) {
-	cl_sjkChatSink = sink;
-}
-
-qboolean CL_SJK_ToChatBox( const sjkChatLine_t *line ) {
-	if ( !cl_sjkChatSink || !cgvm || !cls.cgameStarted )
-		return qfalse;
-	VMSwap v( cgvm );
-	cl_sjkChatSink( line );
-	return qtrue;
-}
-
 void CGVM_KeyEvent( int key, qboolean down ) {
 	if ( cgvm->isLegacy ) {
 		VM_Call( cgvm, CG_KEY_EVENT, key, down );
@@ -1996,15 +1979,10 @@ void CL_BindCGame( void ) {
 		// cgame checks this before calling S_GetSampleLengthMs - an engine that never
 		// registered it ends the import table before that slot.
 		Cvar_Get( "cl_soundLength", "1", CVAR_ROM, "Sound length query supported by this client (0 = none)" );
-		cgi.SJK_SetChatSink						= CL_SJK_SetChatSink;
-		cgi.SJK_SaidInAll						= CL_SJK_SaidInAll;
-		cgi.SJK_DrawGif							= CL_SJK_DrawGif;
 		cgi.GetGameStateExtended				= CL_GetGameStateExtended;
 		cgi.GetSnapshotExtended					= CL_GetSnapshotExtended;
 		Cvar_Get("cl_lmdSnapshotAPI", "1", CVAR_ROM, "Extended cgame snapshot import");
 		Cvar_Get( "cl_gameStateExtended", "1", CVAR_ROM, "The cgame can read the whole gamestate (GetGameStateExtended), past the stock 16000 characters" );
-		Cvar_Get( "cl_sjkChatSink", "1", CVAR_ROM, "SJK chat into the chat box supported by this client (0 = none)" );
-		Cvar_Get( "cl_sjkChatGifDraw", "1", CVAR_ROM, "SJK chat lines carry their GIF and the cgame can draw it (0 = no)" );
 
 		GetCGameAPI = (GetCGameAPI_t)cgvm->GetModuleAPI;
 		ret = GetCGameAPI( CGAME_API_VERSION, &cgi );
@@ -2027,7 +2005,6 @@ void CL_BindCGame( void ) {
 }
 
 void CL_UnbindCGame( void ) {
-	cl_sjkChatSink = NULL;
 	CGVM_Shutdown();
 	VM_Free( cgvm );
 	cgvm = NULL;
@@ -2035,7 +2012,6 @@ void CL_UnbindCGame( void ) {
 
 // Unloads a cgame that was bound but never started (no CG_INIT), without calling it.
 void CL_FreeUnstartedCGame( void ) {
-	cl_sjkChatSink = NULL;
 	VM_Free( cgvm );
 	cgvm = NULL;
 }
