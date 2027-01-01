@@ -1,11 +1,13 @@
 // Wire modes match Lmd_Rescue.inc. No coordinates or names are accepted from commands.
 enum { R_OFF,R_CALL,R_WAIT,R_MARK,R_NEAR,R_DRAG,R_PULL,R_AID,R_RECEIVE,R_BLOCK,R_HIT,R_UP,R_SAVED };
-static struct { int mode,peer,end,start,changed,expires; } rescue;
+static struct { int mode,peer,end,start,changed,expires; qboolean hold; } rescue;
 static void RescueReceive(void){
-    if(trap->Cmd_Argc()!=6)return;
+    int argc=trap->Cmd_Argc();
+    if(argc!=6 && (argc!=7 || strcmp(CG_Argv(6),"hold")))return;
     int mode=atoi(CG_Argv(2)),peer=atoi(CG_Argv(3));
     if(mode<0 || mode>R_SAVED || peer< -1 || peer>=MAX_CLIENTS)return;
     if(mode!=rescue.mode || peer!=rescue.peer)rescue.changed=cg.time;
+    rescue.hold=argc==7;
     rescue.mode=mode;rescue.peer=peer;
     rescue.end=atoi(CG_Argv(4));rescue.start=atoi(CG_Argv(5));
     rescue.expires=cg.time+1750;
@@ -94,6 +96,11 @@ static void RescueDraw(void){
         if(mode==R_DRAG)help=va("Tap [%c] to let go",key);
         if(mode==R_AID)help=va("Hold [%c] and stay still",key);
         if(mode==R_PULL)help=va("[%c] Stop being moved",key);
+    }
+    if(rescue.hold){
+        if(mode==R_NEAR)help=key>='A' && key<='Z'?va("Hold [%c] to help. Move to drag.",key):"Hold Use to help. Move to drag.";
+        if(mode==R_DRAG)help="Keep holding. Stop to revive.";
+        if(mode==R_AID)help="Keep holding. Move to drag.";
     }
     Paint(229,y+25,.53f,paper,help);
     CG_FillRect(229,y+45,216,2,line);

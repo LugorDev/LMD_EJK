@@ -124,7 +124,7 @@ void CG_AchCommand(void) {
         book.ready=(book.received==book.total);
         if (!book.ready) {
             CG_AchBack();
-            trap->SendClientCommand("ach hello 1 panel1 dlg1 res1");
+            trap->SendClientCommand("ach hello 1 panel1 dlg1 res1 res2");
             Com_Printf("Achievement sync incomplete. Reopen /ach to retry.\n");
         }
     } else if (!strcmp(op,"row") && trap->Cmd_Argc()==18) {
@@ -290,7 +290,7 @@ void CG_AchDraw(void) {
     if (!book.hello && !cg.demoPlayback && !strcmp(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"lmdAch"),"1")) {
         CG_AchReset();
         book.hello=qtrue;
-        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1");
+        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1 res2");
     }
     if (book.active && !(trap->Key_GetCatcher()&KEYCATCH_CGAME)) { CG_AchClose(); CG_PanelClose(); }
     if (book.active) Menu();
