@@ -6,6 +6,6 @@ Use an lmd_terminal as usual. The server checks each player's dialogue capabilit
 
 Click an option or press 1 through 6. The wheel or arrow keys move the highlight and Enter or Space selects. Page Up and Page Down navigate long messages. Escape, right-click or Close cancels.
 
-Existing cmd through cmd6 labels map to target through target6. The terminal still fires its activation target and globaltarget. The dialogue uses crosshairtext as its title if supplied and message as its body. The client presents all choices together, including on terminals with legacy typing delays. Spawnflag 4 retains the server's movement lock. Keep labels short since long options are shortened to fit one row.
+Existing cmd through cmd6 labels map to target through target6. The terminal still fires its activation target and globaltarget. The dialogue displays message. The crosshairtext prompt stays in the world. The client presents all choices together, including on terminals with legacy typing delays. Spawnflag 4 retains the server's movement lock. Keep labels short since long options are shortened to fit one row.
 
 Each use creates a single-use session. The server checks eligibility again on selection. A session closes after 90 seconds, movement beyond 64 units from the activation point, death, a character change, or removal or replacement of the terminal.

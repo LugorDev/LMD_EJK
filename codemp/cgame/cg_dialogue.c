@@ -135,7 +135,7 @@ void CG_DialogueServerCommand( void ) {
 		s_dialogue.serial = serial;
         s_dialogue.terminal = trap->Cmd_Argc()==6 && !strcmp(CG_Argv(5),"lmd");
         if(s_dialogue.terminal){
-            TerminalDecode(CG_Argv(3),s_dialogue.speaker,sizeof(s_dialogue.speaker));
+            // Argument 3 is the in-world crosshair prompt, not a dialogue title.
             TerminalDecode(CG_Argv(4),s_dialogue.text,sizeof(s_dialogue.text));
             return;
         }
@@ -414,14 +414,7 @@ void CG_DialogueDraw( void ) {
 		Q_strncpyz( speakerLabel, s_dialogue.speaker, sizeof( speakerLabel ) );
 		Q_strupr( speakerLabel );
 		speakerWidth = CG_Text_Width( speakerLabel, CG_DLG_SPEAKER_SCALE, FONT_SMALL );
-		if(s_dialogue.terminal && speakerWidth>390){
-            int n=(int)strlen(speakerLabel);
-            while(n>3 && speakerWidth>390){
-                speakerLabel[--n]=0;
-                speakerWidth=CG_Text_Width(speakerLabel,CG_DLG_SPEAKER_SCALE,FONT_SMALL);
-            }
-        }
-        if ( speakerWidth < 500.0f && !s_dialogue.terminal ) {
+		if ( speakerWidth < 500.0f ) {
 			CG_FillRect( 28, railY, 320.0f - speakerWidth * 0.5f - 42, 1, dividerGlow );
 			CG_FillRect( 320.0f + speakerWidth * 0.5f + 14, railY,
 				SCREEN_WIDTH - ( 320.0f + speakerWidth * 0.5f + 42 ), 1, dividerGlow );
