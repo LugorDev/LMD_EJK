@@ -189,6 +189,7 @@ static int StudioDiff(qboolean apply) {
 }
 static qboolean StudioBack(void) {
     if(!InBuilder()) return qfalse;
+    if(actors.open){actors.open=qfalse;return qtrue;}
     if(FlowBack()) return qtrue;
     if(palette.mode && guide.preview){guide.preview=qfalse;return qtrue;}
     if(palette.draft){palette.draft=qfalse;return qtrue;}

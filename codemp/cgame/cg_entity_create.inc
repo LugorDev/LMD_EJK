@@ -99,6 +99,7 @@ static void CatalogOpen(void) {
     if (cgs.builderInputAPI) trap->SetBuilderInput(qfalse);
 }
 static void GuideCancel(void);
+static void FlowReturnFromCreate(int id);
 static qboolean CatalogBack(void) {
     if (palette.mode==CAT_OFF || !InBuilder()) return qfalse;
     if (palette.mode==CAT_AIM) {
@@ -106,7 +107,7 @@ static qboolean CatalogBack(void) {
         palette.mode=CAT_EDIT;
         palette.field=-1;
         palette.pinned=qfalse;
-    } else palette.mode=CAT_OFF;
+    } else {palette.mode=CAT_OFF;FlowReturnFromCreate(0);}
     return qtrue;
 }
 static int CatalogRows(void) {
@@ -145,6 +146,7 @@ static const char *CatalogValue(const char *key) {
     return "";
 }
 #include "cg_entity_guides.inc"
+#include "cg_actor_browser.inc"
 static void GuideCancel(void) {
     if (guide.awaitExit) GuideSet("target","");
     guide.awaitExit=guide.pickEnd=guide.exitPinned=qfalse;
@@ -309,6 +311,7 @@ static void CatalogReply(const char *s) {
             return;
         }
         palette.lastEntity=id;
+        FlowReturnFromCreate(id);
         CatalogNotice(va("Created #%d. Click another surface to repeat or choose Edit last.",id));
     } else if (strstr(line,"Failed to spawn entity") || strstr(line,"no entity by that classname")) {
         if (guide.awaitExit) { GuideSet("target",""); guide.awaitExit=qfalse; }
@@ -591,6 +594,7 @@ static void CatalogClick(void) {
         return;
     }
     if (palette.selected<0) return;
+    if(ActorField(palette.field) && Hit(248,422,229,26)){ActorBrowse(cgs.cursorX>=362);return;}
     if (CatalogModelField() && Hit(248,422,229,26)) {
         hub.builderAssets=qtrue;
         SelectAction(cgs.cursorX<362?22:21);
@@ -624,7 +628,8 @@ static void CatalogClick(void) {
         if (!k && cgs.cursorX<367) CatalogShowFlags(qtrue);
         else {
             CatalogFocus(k);
-            if (cgs.cursorX>=581) palette.pair[k].value[0]=0;
+            if(ActorField(k) && cgs.cursorX>=509 && cgs.cursorX<581)ActorBrowse(!Q_stricmp(palette.pair[k].key,"skin"));
+            else if (cgs.cursorX>=581) palette.pair[k].value[0]=0;
         }
     } else if (Hit(248,364,151,26)) CatalogFocus(-2);
     else if (Hit(401,364,56,26)) CatalogCustom();
@@ -647,6 +652,7 @@ static void CatalogClick(void) {
 }
 static qboolean CatalogKey(int key,qboolean down) {
     if (!down || (studio.editing && (hub.waiting || studio.queued))) return qtrue;
+    if(actors.open){ActorKey(key);return qtrue;}
     if(palette.draft){
         if(key==A_MOUSE1) DraftView(qfalse);
         else if(key==A_ENTER)palette.draft=qfalse;
@@ -769,9 +775,10 @@ static void CatalogAim(void) {
     Button(505,432,115,guide.linkExit?"Place pair":"Place",palette.pinned);
 }
 static void CatalogDraw(void) {
+    if(actors.open){ActorDraw();return;}
     if(palette.draft){DraftView(qtrue);return;}
     if (palette.mode==CAT_AIM) { CatalogAim(); return; }
-    CG_LmdFrame(18,12,604,452,studio.editing?"EDIT ENTITY":"CREATE ENTITY");
+    CG_LmdFrame(18,12,604,452,studio.editing?"EDIT ENTITY":flow.creating?"NEW LOGIC NODE":"CREATE ENTITY");
     if (studio.editing) {
         Button(452,54,151,"Live inspector",qfalse);
         CG_LmdLabel(38,61,406,va("Editing #%d    %s",studio.editing,build.type),gold);
@@ -849,7 +856,8 @@ static void CatalogDraw(void) {
             const char *value=palette.pair[k].value;
             CG_LmdLabel(252,y+2,112,k?palette.pair[k].key:"Spawnflags >",active || !k?gold:mint);
             if (strlen(value)>32) value+=strlen(value)-32;
-            CG_LmdLabel(370,y+2,207,active?va("%s_",value):*value?value:"-",colorWhite);
+            if(ActorField(k))CG_LmdLabel(514,y+2,61,"Browse",Hit(509,y,72,22)?colorWhite:gold);
+            CG_LmdLabel(370,y+2,ActorField(k)?136:207,active?va("%s_",value):*value?value:"-",colorWhite);
             if (*value) CG_LmdLabel(586,y+2,15,"X",muted);
         }
         if (rows>CAT_FIELDS) CG_FillRect(604,194+161*palette.scroll/rows,2,161*CAT_FIELDS/rows,mint);
@@ -859,7 +867,9 @@ static void CatalogDraw(void) {
         if (build.marked) Button(463,364,143,va("Target #%d",build.marked),qfalse);
     }
     CG_LmdLabel(249,396,356,*palette.notice?palette.notice:palette.flags?(e->flags?va("Showing %d-%d of %d     /     Total %s",palette.scroll+1,Q_min(e->flags,palette.scroll+CAT_FLAG_ROWS),e->flags,*palette.pair[0].value?palette.pair[0].value:"0"):"Use Edit value for custom server flags."):guide.open?"Advanced shows all properties.":"Hover for help. Tab moves between keys.",*palette.notice?gold:muted);
-    if (CatalogModelField()) {
+    if(ActorField(palette.field)){
+        Button(248,422,111,"Models",qfalse);Button(362,422,115,"Skins",qfalse);
+    }else if (CatalogModelField()) {
         Button(248,422,111,"Models",qfalse);
         Button(362,422,115,"Brushes",qfalse);
     }

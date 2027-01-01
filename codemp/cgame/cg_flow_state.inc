@@ -15,6 +15,10 @@ static struct {
     int version,n,linked,loaded,pin,select,source,port,dest,drag,dx,dy;
     int pulse[FLOW_LIMIT][FLOW_LIMIT],watch,from,to,until,ready,revision;
     int window,pages,input;
+    float zoom,panX,panY;
+    qboolean fit,creating;
+    int newId,parent;
+    char pendingKey[24];
     qboolean logOpen,advanced;
     int reach[FLOW_LIMIT];
     char idText[6];
@@ -194,7 +198,20 @@ static void FlowReceive(const char *op,int argc) {
         if(++flow.loaded==flow.n){
             for(int k=0;k<flow.n;k++) for(int a=0;a<flow.n;a++)
                 if(flow.reach[a]&(1<<k)) flow.reach[a]|=flow.reach[k];
-            if(flow.ready!=flow.n && !FlowPositions(qfalse)) FlowLayout();
+            if(flow.ready!=flow.n){
+                if(!FlowPositions(qfalse))FlowLayout();
+                flow.fit=qtrue;
+            }
+            if(flow.newId){
+                for(int j=0;j<flow.n;j++)if(flow.node[j].id==flow.newId){
+                    flow.select=j;
+                    if(flow.node[0].id==flow.parent && j && flow.node[0].edit)
+                        for(int k=0;k<flow.node[0].n;k++)if(!strcmp(flow.pendingKey,flow.node[0].out[k].key)){
+                            flow.source=0;flow.port=k;flow.dest=-1;
+                        }
+                }
+                flow.newId=0;flow.pendingKey[0]=0;
+            }
             flow.ready=flow.n;
         }
     }

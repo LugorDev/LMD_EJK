@@ -227,7 +227,7 @@ static void StudioPanel(qboolean draw) {
         StudioWorld();
         Button(538,38,86,studio.tab?"Hide tools":"Tools",studio.tab!=0);
     }
-    if(draw && page.version && (hub.mask&512)) Button(452,38,81,"Logic",flow.open);
+    if(draw && (page.version || (hub.mask&64)) && (hub.mask&512)) Button(452,38,81,"Logic",flow.open);
     if(!studio.tab) return;
     if(draw) CG_FillRect(406,69,226,326,bg);
     static const char *tabs[]={"Edit","Set","Map","Snap"};
@@ -423,7 +423,7 @@ static qboolean StudioKey(int key) {
         }
         return qtrue;
     }
-    if(page.version && (hub.mask&512) && ((key==A_MOUSE1 && Hit(452,38,81,26)) || key=='o' || key=='O')){
+    if((page.version || (hub.mask&64)) && (hub.mask&512) && ((key==A_MOUSE1 && Hit(452,38,81,26)) || key=='o' || key=='O')){
         FlowOpen();return qtrue;
     }
     if(key==A_MOUSE1 && Hit(489,436,66,26)) StudioStop();

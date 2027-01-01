@@ -98,10 +98,12 @@ void CG_PanelClose(void) {
     if (cgs.builderInputAPI) trap->SetBuilderInput(qfalse);
     if (hub.open && Page("funcs")) CG_BrushBrowserClose();
     ClearInputs();
+    memset(&marks,0,sizeof(marks));marks.mode=2;
     memset(&studio,0,sizeof(studio));
     memset(&flow,0,sizeof(flow));
     memset(&build,0,sizeof(build));
     GuideClear();
+    actors.open=qfalse;
     memset(&palette,0,sizeof(palette));
     hub.walking=hub.builderAssets=hub.gizmoRequested=qfalse;
     if (hub.open) trap->Key_SetCatcher(trap->Key_GetCatcher()&~KEYCATCH_CGAME);
@@ -179,6 +181,7 @@ void CG_PanelCommand(void) {
     Q_strncpyz(op,CG_Argv(1),sizeof(op));
     if (cg.demoPlayback || strcmp(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"lmdAch"),"1")) return;
     hub.supported=qtrue;
+    if(!strcmp(op,"markers")){MarkerReceive();return;}
     PageCommand(op);
     if (hub.capturing && InventoryPage() && !strcmp(op,"slots")) InventorySlots();
     FlowEvents(op,trap->Cmd_Argc());

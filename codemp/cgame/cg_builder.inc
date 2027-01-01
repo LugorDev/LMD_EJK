@@ -691,6 +691,7 @@ static void BuilderAction(int action) {
     }
 }
 
+#include "cg_builder_markers.inc"
 #include "cg_flow.inc"
 #include "cg_workspace_ui.inc"
 static qboolean StudioOnPanel(void) {return studio.tab && Hit(406,69,226,326);}
@@ -701,6 +702,12 @@ static qboolean BuilderKey(int key,qboolean down) {
     if (key&K_CHAR_FLAG) return qtrue;
     if (!down) {
         if (key==A_MOUSE1 && build.drag) { BuilderDrag(); build.drag=0; }
+        return qtrue;
+    }
+    if((hub.mask&1024) && (key=='v' || key=='V' || (key==A_MOUSE1 && Hit(13,38,86,26)))) {
+        marks.mode=(marks.mode+1)%3;
+        marks.next=marks.expires=0;
+        StudioNote(!marks.mode?"Markers hidden.":marks.mode==1?"Triggers only. Click a T to inspect.":"Triggers and hidden entities. Click a marker to inspect.");
         return qtrue;
     }
     if (!build.drag && StudioKey(key)) return qtrue;
@@ -732,7 +739,9 @@ static qboolean BuilderKey(int key,qboolean down) {
             }
         }
         if (BuilderPending()) { BuilderMessage("Apply or cancel the preview before selecting another entity."); return qtrue; }
-        int id=BuilderPick();
+        int pick=MarkerAtCursor();
+        int id=pick>=0?marks.items[pick].id:BuilderPick();
+        if(id<0)id=MarkerVolumes(NULL,NULL);
         if (id>=0) BuilderSelect(id);
         else BuilderMessage("No entity under the cursor. Use Properties to enter an entity ID.");
         return qtrue;
@@ -746,7 +755,12 @@ static qboolean BuilderKey(int key,qboolean down) {
             vec3_t ray;
             int n=0,next=0;
             BuilderTraceAll(&tr,ray,ENTITYNUM_NONE,hits,&n);
-            if(!n) BuilderMessage("No visible model here. Use Tools > Map for hidden entities.");
+            for(int i=0;i<marks.count && marks.mode && cg.time<marks.expires;i++){
+                builderMarker_t *m=&marks.items[i];
+                if(m->visible && Hit(m->x-11,m->y-11,22,22))BuilderCollect(hits,&n,m->id,0);
+            }
+            MarkerVolumes(hits,&n);
+            if(!n) BuilderMessage("No entity here. Use Tools > Map for hidden entities.");
             else {
                 for(int i=0;i<n;i++) if(page.version && hits[i].id==page.entity) {
                     next=(i+n+(trap->Key_IsDown(A_SHIFT)?-1:1))%n;
@@ -825,6 +839,7 @@ static void DrawBuilder(void) {
     }
     if(flow.open){FlowDraw();return;}
     BuilderDrag();
+    MarkerDraw();
     BuilderHandles();
     CG_FillRect(8,7,624,58,bg);
     CG_FillRect(8,399,624,68,bg);
@@ -845,7 +860,10 @@ static void DrawBuilder(void) {
         va("#%d   %s",page.entity,build.type):"Builder   /   Select an entity";
     if (build.marked && !build.placing && !build.changed && !build.grab &&
         (!page.version || page.entity==build.marked)) title="Select what activates it";
-    CG_LmdLabel(17,41,278,title,colorWhite);
+    if(hub.mask&1024){
+        Button(13,38,86,!marks.mode?"Hidden off":marks.mode==1?"Triggers":"Markers",marks.mode!=0);
+        CG_LmdLabel(104,41,191,title,colorWhite);
+    }else CG_LmdLabel(17,41,278,title,colorWhite);
     if (build.marked && !build.placing && !build.changed && !build.grab) {
         CG_LmdLabel(300,41,(hub.mask&512)?145:235,va("->  #%d  %s  (%s)",build.marked,build.destinationType,build.target),gold);
     } else if (page.version || build.placing) {
@@ -905,16 +923,17 @@ static void DrawBuilder(void) {
         hint=va("#%d already targets '%s'. Select another source or Cancel to finish.",page.entity,build.target);
     else if (build.marked) hint=va("Click Connect to #%d to preview what #%d will activate.",build.marked,page.entity);
     else if (page.version) hint=va("%s    Drag XYZ or use the wheel on %c. Left / right changes axis.",
-        cgs.builderInputAPI?"Space cycles models.":"Tab to walk.",'X'+build.axis);
+        cgs.builderInputAPI?"Space cycles entities.":"Tab to walk.",'X'+build.axis);
     else hint="Click an object, choose MD3 or Brushes, or use Properties to select by ID.";
     if (build.placing && build.lastStamp && build.grab && Hit(13,12,72,26)) hint=va("Stop placing and select #%d.",build.lastStamp);
     else if (!BuilderPending() && (hub.mask&64) && Hit(13,12,72,26)) hint="E   Search entities and configure keys and flags before placement.";
-    if(page.version && (hub.mask&512) && Hit(452,38,81,26)) hint="O   Connect outputs, inspect loops and watch live target calls.";
+    if((page.version || (hub.mask&64)) && (hub.mask&512) && Hit(452,38,81,26)) hint="O   Connect outputs, inspect loops and watch live target calls.";
     else if (Hit(538,38,86,26)) hint="I   Inspector, group selection, map connections and precise placement.";
     else if (studio.queued) hint="Waiting for command cooldown. Esc cancels.";
     else if (studio.point) hint=studio.point==1?"Click two surfaces to measure distance. Esc cancels.":"Click a point or object in the world. Esc cancels.";
     else if (!build.linking && !BuilderBusy() && cg.time<studio.until) hint=studio.reply;
     else if (studio.tab==2 && Hit(526,104,100,26)) hint="Set history covers grouped edits and wiring. Top Undo covers single keys.";
     else if (studio.tab==2 && !BuilderBusy() && !studio.preview) hint="Add selected objects. Pick spot sets the offset. Save stores portable sets on your account.";
+    if((hub.mask&1024) && Hit(13,38,86,26))hint="V   Cycle all markers, triggers only and off. Click a marker or use Space to cycle.";
     CG_LmdLabel(17,407,603,hint,muted);
 }
