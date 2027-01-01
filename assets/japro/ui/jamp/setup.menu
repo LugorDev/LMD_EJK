@@ -150,7 +150,7 @@
 			name				newgamebutton_glow
 			group				topbut
 			style				WINDOW_STYLE_SHADER
-			rect				7 126 130 24
+			rect				6 126 104 24
 			background			"gfx/menus/menu_buttonback"			// Frame around button
 			forecolor			1 1 1 1
 			visible			0
@@ -163,15 +163,15 @@
 			group				toprow
 			style				WINDOW_STYLE_EMPTY
 			type				ITEM_TYPE_BUTTON
-			rect				7 126 130 24
+			rect				6 126 104 24
 			text				@MENUS_PLAY
 			descText			@MENUS_START_PLAYING_NOW
 			font				3
-			textscale			1.1
+			textscale			1.0
 			textaligny			0
 			textalign			ITEM_ALIGN_CENTER
 			textstyle			0
-			textalignx			65
+			textalignx			52
 			forecolor			1 .682 0 1
 			visible			1
 			mouseEnter 
@@ -198,7 +198,7 @@
 			name				profilebutton_glow
 			group				topbut
 			style				WINDOW_STYLE_SHADER
-			rect				170 126 130 24
+			rect				110 126 124 24
 			background			"gfx/menus/menu_buttonback"			// Frame around button
 			forecolor			1 1 1 1
 			visible			0
@@ -213,13 +213,13 @@
 			descText			@MENUS_PROFILE_DESC
 			style				WINDOW_STYLE_EMPTY
 			type				ITEM_TYPE_BUTTON
-			rect				170 126 130 24
+			rect				110 126 124 24
 			textaligny			0
 			font				3
-			textscale			1.1
+			textscale			1.0
 			textalign			ITEM_ALIGN_CENTER
 			textstyle			0
-			textalignx			65
+			textalignx			62
 			forecolor			1 .682 0 1
 			visible			1
 			mouseEnter 
@@ -247,7 +247,7 @@
 			name				controlsbutton_glow
 			group				topbut
 			style				WINDOW_STYLE_SHADER
-			rect				340 126 130 24
+			rect				234 126 136 24
 			background			"gfx/menus/menu_buttonback"			// Frame around button
 			forecolor			1 1 1 1
 			visible			0
@@ -261,13 +261,13 @@
 			descText			@MENUS_CONFIGURE_GAME_CONTROLS
 			type				ITEM_TYPE_BUTTON
 			style				WINDOW_STYLE_EMPTY
-			rect				340 126 130 24
+			rect				234 126 136 24
 			font				3
-			textscale			1.1
+			textscale			1.0
 			textaligny			0
 			textalign			ITEM_ALIGN_CENTER
 			textstyle			0
-			textalignx			65
+			textalignx			68
 			backcolor			0 0 0 0
 			forecolor			1 .682 0 1
 			visible			1			 
@@ -296,7 +296,7 @@
 			name				setupbutton_glow
 			group				topbut
 			style				WINDOW_STYLE_SHADER
-			rect				502 126 130 24
+			rect				370 126 108 24
 			background			"gfx/menus/menu_buttonback"			// Frame around button
 			forecolor			1 1 1 1
 			visible			0
@@ -310,13 +310,13 @@
 			descText			@MENUS_CONFIGURE_GAME_SETTINGS
 			type				ITEM_TYPE_BUTTON
 			style				WINDOW_STYLE_EMPTY
-			rect				502 126 130 24
+			rect				370 126 108 24
 			font				3
-			textscale			1.1
+			textscale			1.0
 			textaligny			0
 			textalign			ITEM_ALIGN_CENTER
 			textstyle			0
-			textalignx			65
+			textalignx			54
 			backcolor			0 0 0 0
 			forecolor			1 1 1 1
 			visible			1			 
@@ -333,6 +333,37 @@
 				play			"sound/interface/button1.wav" ; 
 			}
 		}
+        itemDef {
+            name lugormodbutton_glow
+            group topbut
+            style WINDOW_STYLE_SHADER
+            rect 478 126 156 24
+            background "gfx/menus/menu_buttonback"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+        itemDef {
+            name lugormodbutton
+            group toprow
+            text "LUGORMOD"
+            descText "Join Lugormod and install optional packs."
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            rect 478 126 156 24
+            font 3
+            textscale 1.0
+            textaligny 0
+            textalign ITEM_ALIGN_CENTER
+            textalignx 78
+            forecolor 1 .682 0 1
+            cvarTest "cl_lugormodUI"
+            showCvar { "1" }
+            visible 1
+            mouseEnter { show lugormodbutton_glow }
+            mouseExit { hide lugormodbutton_glow }
+            action { play "sound/interface/button1.wav" ; defer VideoSetup videowarningMenu ; close all ; open lugormod ; }
+        }
 
 		//----------------------------------------------------------------------------------------------
 		//
