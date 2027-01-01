@@ -78,9 +78,9 @@ static void StudioBrowse(int mode,int start) {
     studio.first=studio.total=0;
     memset(studio.rows,0,sizeof(studio.rows));
     studio.searching=qfalse;
-    if(!mode && (hub.mask&512)) StudioSend(va("near %d %d %d %s %d",max(0,start),studioRanges[studio.range],
+    if(!mode && (hub.mask&512)) StudioSend(va("near %d %d %d %s %d",Q_max(0,start),studioRanges[studio.range],
         studio.category,*studio.filter?studio.filter:"-",studio.owner));
-    else StudioSend(va("%s %d",workModes[mode],max(0,start)));
+    else StudioSend(va("%s %d",workModes[mode],Q_max(0,start)));
 }
 static void StudioWorld(void) {
     studio.marks=0;
@@ -201,7 +201,7 @@ static void StudioFloor(void) {
     vec3_t start,end,p;
     BuilderPoint(-1,start);
     float low=start[2];
-    for(int i=0;i<8;i++){BuilderPoint(i,p);low=min(low,p[2]);}
+    for(int i=0;i<8;i++){BuilderPoint(i,p);low=Q_min(low,p[2]);}
     VectorCopy(start,end); end[2]-=8192;
     trace_t tr;
     CG_Trace(&tr,start,NULL,NULL,end,page.entity,MASK_PLAYERSOLID);
@@ -312,7 +312,7 @@ static void StudioPanel(qboolean draw) {
                 studio.preview=qfalse;
                 if(j<3) studio.offset[j]+=dir*page.step;
                 else if(j==3) studio.yaw=fmodf(studio.yaw+dir*build.angleStep,360);
-                else studio.copies=(int)Com_Clamp(1,12/max(1,studio.n),studio.copies+dir);
+                else studio.copies=(int)Com_Clamp(1,12/Q_max(1,studio.n),studio.copies+dir);
             }
         }
         if(GuideButton(412,292,75,studio.pivot==2?"Picked":studio.pivot?"First":"Center",studio.point==2,draw)){
@@ -403,7 +403,7 @@ static void StudioPanel(qboolean draw) {
         if(!studio.total && draw && !BuilderBusy() && !studio.queued) CG_LmdLabel(416,177,200,studio.mode==3 && studio.reported?"No warnings reported":"No entries. Click a tab to refresh.",muted);
         if(GuideButton(412,357,59,"Prev",qfalse,draw) && studio.first) StudioBrowse(studio.mode,studio.first-8);
         if(GuideButton(567,357,59,"Next",qfalse,draw) && studio.first+8<studio.total) StudioBrowse(studio.mode,studio.first+8);
-        if(draw) CG_LmdLabel(475,360,87,va("%d / %d",min(studio.total,studio.first+8),studio.total),mint);
+        if(draw) CG_LmdLabel(475,360,87,va("%d / %d",Q_min(studio.total,studio.first+8),studio.total),mint);
     }
 }
 static qboolean StudioKey(int key) {
@@ -445,7 +445,7 @@ static qboolean StudioKey(int key) {
                 int start=studio.first+(key==A_MWHEELUP?-8:8);
                 if(start>=0 && start<studio.total)StudioBrowse(studio.mode,start);
             }
-            if(studio.tab==1) studio.inspectTop=Com_Clamp(0,max(0,page.pairs-7),studio.inspectTop+(key==A_MWHEELUP?-1:1));
+            if(studio.tab==1) studio.inspectTop=Com_Clamp(0,Q_max(0,page.pairs-7),studio.inspectTop+(key==A_MWHEELUP?-1:1));
             return qtrue;
         }
     }

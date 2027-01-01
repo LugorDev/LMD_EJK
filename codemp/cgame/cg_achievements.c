@@ -330,7 +330,7 @@ void CG_AchDraw(void) {
             book.head=(book.head+1)%16; book.queued--; book.start=0;
             return;
         }
-        float slide=Com_Clamp(0,1,(float)min(elapsed,duration-elapsed)/220.f);
+        float slide=Com_Clamp(0,1,(float)Q_min(elapsed,duration-elapsed)/220.f);
         float x=640-215*scale*slide,y=366;
         achievement_t *r=&book.notices[book.head].row;
         CG_FillRect(x,y,215*scale,61*scale,bg);

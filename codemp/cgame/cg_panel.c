@@ -296,7 +296,7 @@ void CG_PanelCommand(void) {
         if (hub.skillState==SKILL_CHANGE) hub.skillState=SKILL_DELAY;
         else if (hub.skillState==SKILL_REFRESH) {
             hub.skillState=SKILL_IDLE;
-            hub.top=min(hub.top,max(0,hub.lines-ROWS));
+            hub.top=Q_min(hub.top,Q_max(0,hub.lines-ROWS));
         }
         if (InventoryPage()) InventoryEnd();
         if (Page("!editor")) BuilderEnd();
@@ -415,7 +415,7 @@ static struct {
 
 static int CompareFolders(const char *a,const char *b) {
     int na=(int)(strrchr(a,'/')-a),nb=(int)(strrchr(b,'/')-b);
-    int order=Q_stricmpn(a,b,min(na,nb));
+    int order=Q_stricmpn(a,b,Q_min(na,nb));
     return order?order:na-nb;
 }
 static int ComparePaths(const void *a,const void *b) {
@@ -499,7 +499,7 @@ static void AssetRows(int focus) {
             assets.rows[assets.visible++]=j;
         }
     }
-    assets.top=min(assets.top,max(0,assets.visible-ASSET_ROWS));
+    assets.top=Q_min(assets.top,Q_max(0,assets.visible-ASSET_ROWS));
 }
 
 static void FilterAssets(void) {
@@ -554,7 +554,7 @@ static void RevealAsset(int index) {
         if (index<f->first || index>=f->first+f->count) continue;
         f->open=qtrue;
         AssetRows(index);
-        assets.top=Com_Clamp(0,max(0,assets.visible-ASSET_ROWS),assets.cursor-6);
+        assets.top=Com_Clamp(0,Q_max(0,assets.visible-ASSET_ROWS),assets.cursor-6);
         PickAsset(index);
         break;
     }
@@ -570,7 +570,7 @@ static void ActivateAssetRow(int row) {
     f->open=!f->open;
     if(f->open && assets.grid) assets.start=f->first;
     AssetRows(id);
-    assets.top=Com_Clamp(0,max(0,assets.visible-ASSET_ROWS),assets.cursor-offset);
+    assets.top=Com_Clamp(0,Q_max(0,assets.visible-ASSET_ROWS),assets.cursor-offset);
     if (f->open) AssetScrollTo(assets.cursor+1);
     hub.pending=0;
 }
@@ -634,7 +634,7 @@ static void DrawAssets(void) {
     }
     if (!assets.visible) CG_LmdLabel(223,131,166,"No matching files",muted);
     if (assets.visible>ASSET_ROWS)
-        CG_FillRect(399,122+260*assets.top/assets.visible,2,max(2,260*ASSET_ROWS/assets.visible),mint);
+        CG_FillRect(399,122+260*assets.top/assets.visible,2,Q_max(2,260*ASSET_ROWS/assets.visible),mint);
     CG_FillRect(321,87,165,25,card);
     const char *q=assets.query;
     while (*q && trap->R_Font_StrLenPixels(q,lmdStyle.body,1)>151) q++;
@@ -661,7 +661,7 @@ static void DrawAssets(void) {
         AnglesToAxis(angles,axis);
         for (int i=0;i<3;i++) rotated[i]=center[0]*axis[0][i]+center[1]*axis[1][i]+center[2]*axis[2][i];
         VectorNegate(rotated,origin);
-        origin[0]+=max(8.f,VectorLength(extent)*2.1f);
+        origin[0]+=Q_max(8.f,VectorLength(extent)*2.1f);
         if (cg_drawIcons.integer && cg_draw3DIcons.integer)
             CG_Draw3DModel(411*cgs.screenXScale,122*cgs.screenYScale,175*cgs.screenXScale,175*cgs.screenYScale,
                 assets.handle,NULL,0,0,origin,angles);
@@ -694,8 +694,8 @@ static void SelectAction(int index) {
             return;
         }
         if (!hub.achDeadline) {
-            hub.achDeadline=max(cg.time,hub.lastRequest+PANEL_COMMAND_GAP)+3500;
-            hub.pageReady=max(cg.time,hub.lastRequest+PANEL_COMMAND_GAP);
+            hub.achDeadline=Q_max(cg.time,hub.lastRequest+PANEL_COMMAND_GAP)+3500;
+            hub.pageReady=Q_max(cg.time,hub.lastRequest+PANEL_COMMAND_GAP);
         }
         return;
     }
@@ -830,22 +830,22 @@ qboolean CG_PanelKey(int key,qboolean down) {
     if (key==A_MWHEELDOWN || key==A_MWHEELUP) {
         int d=key==A_MWHEELDOWN?1:-1;
         if (cgs.cursorX<206) return qtrue;
-        else if(page.playerPick) page.playerTop=max(0,page.playerTop+d);
+        else if(page.playerPick) page.playerTop=Q_max(0,page.playerTop+d);
         else if (Page("sskills") && specialCount) SpecialTurn(d);
         else if (InventoryPage()) {if(!hub.pending) InventoryTurn(d);}
-        else if (Page("!editor")) page.first=Com_Clamp(0,max(0,page.pairs-6),page.first+d);
-        else if (Page("!faction")) page.scroll=Com_Clamp(0,max(0,page.mode==1 && page.rosterCount?page.rosterCount-7:(page.membershipView?page.membershipCount:hub.lines)-8),page.scroll+d);
-        else if (Page("!mail")) page.scroll=Com_Clamp(0,max(0,page.messageCount-6),page.scroll-d);
-        else if (Page("!journal") && page.questList) page.questTop=max(0,page.questTop+d);
+        else if (Page("!editor")) page.first=Com_Clamp(0,Q_max(0,page.pairs-6),page.first+d);
+        else if (Page("!faction")) page.scroll=Com_Clamp(0,Q_max(0,page.mode==1 && page.rosterCount?page.rosterCount-7:(page.membershipView?page.membershipCount:hub.lines)-8),page.scroll+d);
+        else if (Page("!mail")) page.scroll=Com_Clamp(0,Q_max(0,page.messageCount-6),page.scroll-d);
+        else if (Page("!journal") && page.questList) page.questTop=Q_max(0,page.questTop+d);
         else if (Page("!journal") && page.questCount) page.questIndex=(page.questIndex+page.questCount+d)%page.questCount;
         else if (actions[hub.selected].cmd[0]=='@') {
             if (cgs.cursorX<406) {
-                assets.top=Com_Clamp(0,max(0,assets.visible-ASSET_ROWS),assets.top+d*3);
+                assets.top=Com_Clamp(0,Q_max(0,assets.visible-ASSET_ROWS),assets.top+d*3);
                 assets.cursor=assets.top;
-            } else if(assets.grid) assets.start=(int)Com_Clamp(0,max(0,(assets.count-1)/4*4),assets.start+4*d);
+            } else if(assets.grid) assets.start=(int)Com_Clamp(0,Q_max(0,(assets.count-1)/4*4),assets.start+4*d);
             else RevealAsset(assets.current<0?0:assets.current+d);
         }
-        else hub.top=Com_Clamp(0,max(0,hub.lines-ROWS),hub.top+d);
+        else hub.top=Com_Clamp(0,Q_max(0,hub.lines-ROWS),hub.top+d);
     } else if (key==A_MOUSE1) {
         if (Hit(44,76,150,26*NAV)) {
             int ids[ACTIONS+GROUPS],n=Sidebar(ids);
@@ -997,7 +997,7 @@ qboolean CG_PanelKey(int key,qboolean down) {
 }
 
 static const char *ClockText(int ms) {
-    ms=max(0,ms);
+    ms=Q_max(0,ms);
     return va("%02d:%02d.%03d",ms/60000,ms/1000%60,ms%1000);
 }
 static void PanelRequestFrame(void) {
@@ -1052,14 +1052,14 @@ void CG_PanelDraw(void) {
         playerState_t *ps=&cg.snap->ps;
         if (ps->duelInProgress) {
             if (!hub.inDuel || ps->duelTime>cg.time) {
-                hub.duelStart=max(cg.time,ps->duelTime);
+                hub.duelStart=Q_max(cg.time,ps->duelTime);
                 hub.health=ps->stats[STAT_HEALTH]+ps->stats[STAT_ARMOR];
                 hub.inDuel=qtrue;
             }
-            hub.lost=max(0,hub.health-ps->stats[STAT_HEALTH]-ps->stats[STAT_ARMOR]);
+            hub.lost=Q_max(0,hub.health-ps->stats[STAT_HEALTH]-ps->stats[STAT_ARMOR]);
         } else if (hub.inDuel) {
             hub.inDuel=qfalse;
-            hub.duration=max(0,cg.time-hub.duelStart);
+            hub.duration=Q_max(0,cg.time-hub.duelStart);
             hub.duelEnd=cg.time+5000;
         }
     }
@@ -1083,7 +1083,7 @@ void CG_PanelDraw(void) {
             if (hub.notify>cg.time) Paint(26,354,.55f,mint,hub.change);
         }
         if (cg_lmdTimer.integer && cg_draw2D.integer && (hub.running || cg.time<hub.until)) {
-            int ms=hub.running?max(0,cg.time-hub.start):hub.finish;
+            int ms=hub.running?Q_max(0,cg.time-hub.start):hub.finish;
             int dy=cg_lmdClockPosition.integer?323:0;
             CG_FillRect(234,38+dy,172,46,bg);
             Paint(242,42+dy,.49f,hub.running?gold:mint,hub.running?"HIRUNS":"FINISH");

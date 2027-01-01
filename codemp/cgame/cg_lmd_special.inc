@@ -60,7 +60,7 @@ static void SpecialPrint(const char *s) {
     while (*s && specialCount < (int)ARRAY_LEN(specialRows)) {
         char line[MAX_STRING_CHARS], type[16];
         int len=(int)strcspn(s,"\r\n"), price;
-        Q_strncpyz(line,s,min(len+1,(int)sizeof(line)));
+        Q_strncpyz(line,s,Q_min(len+1,(int)sizeof(line)));
         s+=len;
         s+=strspn(s,"\r\n");
         Q_CleanStr(line);
@@ -131,7 +131,7 @@ static void SpecialDetail(const specialRow_t *row) {
 
 static void DrawSpecialSkills(void) {
     int first=hub.pending?hub.pending:hub.top+1;
-    int last=hub.pending?hub.pending:min(hub.top+SPECIAL_PAGE,specialCount);
+    int last=hub.pending?hub.pending:Q_min(hub.top+SPECIAL_PAGE,specialCount);
     if (hub.pending) SpecialDetail(&specialRows[hub.pending-1]);
     else {
         CG_LmdLabel(222,120,181,"Skill",gold);

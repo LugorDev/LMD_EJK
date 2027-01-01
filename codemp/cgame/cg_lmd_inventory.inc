@@ -39,12 +39,12 @@ static void InventoryLoad(int first) {
 static void InventoryView(void) {
     if(page.itemPick) bag.batch[1].complete=qtrue;
     if(!bag.batch[1].complete){
-        InventoryQueue(1,max(0,bag.first-bag.batch[0].total));
+        InventoryQueue(1,Q_max(0,bag.first-bag.batch[0].total));
         return;
     }
     bag.total=bag.batch[0].total+bag.batch[1].total;
-    if(bag.first>=bag.total)bag.first=max(0,bag.total-1)/BAG_ROWS*BAG_ROWS;
-    bag.count=min(BAG_ROWS,bag.total-bag.first);
+    if(bag.first>=bag.total)bag.first=Q_max(0,bag.total-1)/BAG_ROWS*BAG_ROWS;
+    bag.count=Q_min(BAG_ROWS,bag.total-bag.first);
     for(int i=0;i<bag.count;i++){
         int index=bag.first+i;
         int quest=index>=bag.batch[0].total;
@@ -52,8 +52,8 @@ static void InventoryView(void) {
         inventoryBatch_t *b=&bag.batch[quest];
         if(index<b->offset || index>=b->offset+b->count){
             // A whole page must fit even when its first row is a quest item.
-            int start=quest?max(0,bag.first-bag.batch[0].total):bag.first;
-            InventoryQueue(quest,index<b->offset?max(0,start-BAG_ROWS):start);
+            int start=quest?Q_max(0,bag.first-bag.batch[0].total):bag.first;
+            InventoryQueue(quest,index<b->offset?Q_max(0,start-BAG_ROWS):start);
             return;
         }
         bag.rows[i]=b->rows[index-b->offset];
@@ -67,7 +67,7 @@ static void InventoryPrint(const char *text) {
     while (*text) {
         char line[MAX_STRING_CHARS],*end;
         int len=(int)strcspn(text,"\r\n");
-        Q_strncpyz(line,text,min(len+1,(int)sizeof(line)));
+        Q_strncpyz(line,text,Q_min(len+1,(int)sizeof(line)));
         text+=len;
         text+=strspn(text,"\r\n");
         if (!strncmp(line,"^5",2) && line[2]>='0' && line[2]<='9') {
@@ -96,7 +96,7 @@ static void InventoryPrint(const char *text) {
             if (count==25 && !strncmp(end," out of ",8)) count=strtol(end+8,&end,10);
             if (count<0 || count>10000 || (strcmp(end," items displayed") &&
                 strcmp(end," items displayed.") && strcmp(end," item displayed."))) continue;
-            if (batch->count!=min(count,BAG_BATCH)) continue;
+            if (batch->count!=Q_min(count,BAG_BATCH)) continue;
             batch->total=batch->offset+(int)count;
             batch->complete=qtrue;
         }
@@ -252,5 +252,5 @@ static void DrawInventory(void) {
     CG_LmdLabel(218,387,368,bag.result[0]?bag.result:page.itemPick?"Select an item for your offer. Back keeps the draft.":"Q = quest item. Select an item for details.",muted);
     if (bag.first) CG_LmdButton(165,423,100,"PREV");
     if (bag.first+BAG_ROWS<bag.total) CG_LmdButton(375,423,100,"NEXT");
-    CenterText(320,426,va("%d - %d  /  %d",bag.first+1,min(bag.total,bag.first+BAG_ROWS),bag.total),lmdStyle.body,1,colorWhite);
+    CenterText(320,426,va("%d - %d  /  %d",bag.first+1,Q_min(bag.total,bag.first+BAG_ROWS),bag.total),lmdStyle.body,1,colorWhite);
 }

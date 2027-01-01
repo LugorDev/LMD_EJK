@@ -86,7 +86,7 @@ static void TerminalWrap(void) {
         p+=n;
         if(*p=='\n')p++;
     }
-    s_dialogue.pages=max(1,(s_dialogue.lines+4)/5);
+    s_dialogue.pages=Q_max(1,(s_dialogue.lines+4)/5);
 }
 static void CG_DialogueDecodeText( const char *in, char *out, size_t outSize ) {
 	size_t used = 0;

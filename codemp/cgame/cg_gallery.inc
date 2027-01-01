@@ -21,7 +21,7 @@ static void AssetThumbnail(int index,int x,int y) {
         VectorAdd(lo,hi,c); VectorScale(c,.5f,c);
         AnglesToAxis(angles,axis);
         for(int i=0;i<3;i++) pos[i]=-c[0]*axis[0][i]-c[1]*axis[1][i]-c[2]*axis[2][i];
-        pos[0]+=max(8.f,Distance(lo,hi)*2.1f);
+        pos[0]+=Q_max(8.f,Distance(lo,hi)*2.1f);
         CG_Draw3DModel((x+9)*cgs.screenXScale,y*cgs.screenYScale,65*cgs.screenXScale,65*cgs.screenYScale,h,NULL,0,0,pos,angles);
     } else if(h && !assets.models) { trap->R_SetColor(NULL); CG_DrawPic(x+9,y,65,65,h); }
     ClipText(x+3,y+65,78,strrchr(path,'/')+1,colorWhite);
@@ -60,8 +60,8 @@ static qboolean Gallery(qboolean draw) {
             if(Hit(x,y,84,86)) CG_LmdLabel(215,395,371,AssetPath(assets.start+i),mint);
         } else if(Hit(x,y,84,86)) {RevealAsset(assets.start+i);return qtrue;}
     }
-    if(GuideButton(411,314,85,"Prev",qfalse,draw)) assets.start=max(0,assets.start-4);
+    if(GuideButton(411,314,85,"Prev",qfalse,draw)) assets.start=Q_max(0,assets.start-4);
     if(GuideButton(501,314,85,"Next",qfalse,draw) && assets.start+4<assets.count) assets.start+=4;
-    if(draw) CG_LmdLabel(416,354,162,va("%d / %d files",min(assets.start+4,assets.count),assets.count),gold);
+    if(draw) CG_LmdLabel(416,354,162,va("%d / %d files",Q_min(assets.start+4,assets.count),assets.count),gold);
     return draw || Hit(411,122,175,265);
 }

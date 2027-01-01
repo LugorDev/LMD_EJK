@@ -100,8 +100,8 @@ static qboolean FlowKey(int key,qboolean down) {
     if(key&K_CHAR_FLAG) return qtrue;
     if(key==A_MOUSE1 && Hit(550,10,78,26))return FlowBack();
     if(flow.logOpen){
-        if(key==A_MWHEELUP)flowHistory.offset=min(max(0,flowHistory.events-12),flowHistory.offset+1);
-        if(key==A_MWHEELDOWN)flowHistory.offset=max(0,flowHistory.offset-1);
+        if(key==A_MWHEELUP)flowHistory.offset=Q_min(Q_max(0,flowHistory.events-12),flowHistory.offset+1);
+        if(key==A_MWHEELDOWN)flowHistory.offset=Q_max(0,flowHistory.offset-1);
         if(key==A_MOUSE1)flow.logOpen=qfalse;
         return qtrue;
     }
@@ -168,7 +168,7 @@ static qboolean FlowKey(int key,qboolean down) {
             }
             if(flow.input && flow.dest>=0)
                 StudioSend(va("connect %d %d %d %d %d",flow.version,flow.source,flow.port,flow.dest,flow.input));
-            else StudioSend(va("connect %d %d %d %d",flow.version,flow.source,flow.port,max(flow.dest,-1)));
+            else StudioSend(va("connect %d %d %d %d",flow.version,flow.source,flow.port,Q_max(flow.dest,-1)));
             FlowCancel();flow.refresh=qtrue;
             return qtrue;
         }
@@ -203,7 +203,7 @@ static void FlowWire(int x,int y,int a,int b,vec4_t col) {
     if(x>=a-16){
         int bend=b-42;
         CG_FillRect(x,y,14,2,col);
-        CG_FillRect(m,min(y,bend),2,abs(bend-y)+2,col);
+        CG_FillRect(m,Q_min(y,bend),2,abs(bend-y)+2,col);
         CG_FillRect(a-12,bend,m-a+14,2,col);
         CG_FillRect(a-12,bend,2,44,col);
         CG_FillRect(a-12,b,12,2,col);
@@ -211,9 +211,9 @@ static void FlowWire(int x,int y,int a,int b,vec4_t col) {
         return;
     }
     if(y>=50 && y<399) CG_FillRect(x,y,m-x+1,2,col);
-    if(m>0 && m<640) CG_FillRect(m,min(y,b),2,abs(b-y)+2,col);
+    if(m>0 && m<640) CG_FillRect(m,Q_min(y,b),2,abs(b-y)+2,col);
     if(b>=50 && b<399) {
-        CG_FillRect(min(a,m),b,abs(a-m)+1,2,col);
+        CG_FillRect(Q_min(a,m),b,abs(a-m)+1,2,col);
         int d=a>m?-1:1;
         Segment(a,b,a+7*d,b-4,col);Segment(a,b,a+7*d,b+4,col);
     }
@@ -311,7 +311,7 @@ static void FlowDraw(void) {
         if(flow.watch>cg.time && flow.advanced && Hit(324,437,86,26))
             hint=va("Try it yourself. Return with /builder %d and open Logic > Log.",page.entity);
         Button(415,437,106,"Save layout",qfalse);
-        Button(526,437,102,va("Log (%d)",min(64,flowHistory.events)),flow.logOpen);
+        Button(526,437,102,va("Log (%d)",Q_min(64,flowHistory.events)),flow.logOpen);
     }
     else hint="No graph received. Refresh or return to the inspector.";
     if(ready && flow.pin && flow.node[0].id!=flow.pin && (flow.n<2 || flow.node[1].id!=flow.pin) && flow.source<0)
@@ -323,7 +323,7 @@ static void FlowDraw(void) {
         CG_FillRect(38,54,564,340,bar);
         CG_LmdLabel(52,65,535,va("Newest first    Wheel to scroll    Click to close    Dropped %d",flowHistory.dropped),gold);
         if(!flowHistory.events)CG_LmdLabel(52,104,520,"Press Watch and trigger an entity to see dispatched or blocked uses.",mint);
-        for(int i=0;i<12 && flowHistory.offset+i<min(64,flowHistory.events);i++)
+        for(int i=0;i<12 && flowHistory.offset+i<Q_min(64,flowHistory.events);i++)
             CG_LmdLabel(52,96+23*i,532,flowHistory.log[(flowHistory.events-1-flowHistory.offset-i)%64],colorWhite);
     }
 }

@@ -300,7 +300,7 @@ static void OpenMap(const char *name,int number) {
 	b.selected=0;
 	while (b.selected<b.visibleCount && b.visible[b.selected]<number) b.selected++;
 	if (b.selected==b.visibleCount) b.selected=0;
-	b.brushTop=max(0,min(b.selected-BRUSH_ROWS/2,b.visibleCount-BRUSH_ROWS));
+	b.brushTop=Q_max(0,Q_min(b.selected-BRUSH_ROWS/2,b.visibleCount-BRUSH_ROWS));
 	BuildBrush(b.visible[b.selected]);
 	if (number!=b.number && number!=1)
 		Com_Printf("No preview for *%d. Showing *%d instead.\n",number,b.number);
@@ -327,7 +327,7 @@ qboolean CG_BrushBack(void) {
 	else {
 		ReleaseFile();
 		b.mode=LISTING;
-		b.top=max(0,min(b.row-ROWS/2,b.total-ROWS));
+		b.top=Q_max(0,Q_min(b.row-ROWS/2,b.total-ROWS));
 	}
 	trap->Key_SetCatcher(trap->Key_GetCatcher()|KEYCATCH_CGAME);
 	return qtrue;
@@ -347,7 +347,7 @@ void CG_BrushOpenPage(const char *map,int num) {
 		if (i>=b.loaded) b.allMaps=qtrue;
 		Filter();
 		b.row=i;
-		b.top=max(0,i-ROWS+1);
+		b.top=Q_max(0,i-ROWS+1);
 		OpenMap(b.names[i],num>0 ? num : 1);
 		break;
 	}
@@ -439,7 +439,7 @@ static void Confirm(void) {
 			OpenMap(b.names[b.matches[b.row]],1);
 			if (b.mode==PREVIEW) {
 				b.mode=DETAILS;
-				b.top=max(0,min(b.row-1,b.total-DETAIL_MAP_ROWS));
+				b.top=Q_max(0,Q_min(b.row-1,b.total-DETAIL_MAP_ROWS));
 			}
 		}
 		return;
@@ -612,7 +612,7 @@ void CG_BrushPageDraw(void) {
 		if (Over(215,y,182,21) || b.row==i+b.top) CG_FillRect(215,y,182,21,focus);
 		CG_LmdLabel(221,y+1,169,b.names[id],b.row==i+b.top?gold:idle);
 	}
-	if (b.total>rows) CG_FillRect(395,150+rows*21*b.top/b.total,2,max(2,rows*21*rows/b.total),accent);
+	if (b.total>rows) CG_FillRect(395,150+rows*21*b.top/b.total,2,Q_max(2,rows*21*rows/b.total),accent);
 	if (b.mode==DETAILS) {
 		CG_FillRect(215,219,182,141,panel);
 		BrushThumbnail();
@@ -636,7 +636,7 @@ void CG_BrushPageDraw(void) {
 			CG_LmdLabel(456,y+1,126,*b.info[n].classname?b.info[n].classname:"Inline model",selected?colorWhite:idle);
 		}
 		if (b.visibleCount>BRUSH_ROWS)
-			CG_FillRect(585,150+147*b.brushTop/b.visibleCount,2,max(2,147*BRUSH_ROWS/b.visibleCount),accent);
+			CG_FillRect(585,150+147*b.brushTop/b.visibleCount,2,Q_max(2,147*BRUSH_ROWS/b.visibleCount),accent);
 		CG_LmdLabel(410,302,176,global?va("Global ID   *%d",global):"Preview only",gold);
 		CG_LmdLabel(410,323,176,va("%d / %d visible",b.selected+1,b.visibleCount),idle);
 		CG_LmdLabel(410,344,176,b.material,accent);

@@ -38,7 +38,7 @@ static void FlowLayout(void) {
         if(!i) depth[i]=incoming;
         else if(flow.reach[0]&(1<<i)){
             for(int j=0;j<i;j++) for(int k=0;k<flow.node[j].n;k++)
-                if(flow.node[j].out[k].mask&(1<<i)) depth[i]=max(depth[i],min(2,depth[j]+1));
+                if(flow.node[j].out[k].mask&(1<<i)) depth[i]=Q_max(depth[i],Q_min(2,depth[j]+1));
         } else if(!(flow.reach[i]&1)){
             for(int j=1;j<3;j++) if(y[j]<y[depth[i]])depth[i]=j;
         }
@@ -113,7 +113,7 @@ static void FlowTrace(int a,int b,int reason,int when){
     if(reason<0 || reason>=ARRAY_LEN(why))return;
     int row=flowHistory.events++%64;
     Com_sprintf(flowHistory.log[row],sizeof(flowHistory.log[row]),"%d.%03d   #%d  ->  %s    %s",when/1000,when%1000,a,b<0?"?":va("#%d",b),why[reason]);
-    if(flowHistory.offset)flowHistory.offset=min(52,flowHistory.offset+1);
+    if(flowHistory.offset)flowHistory.offset=Q_min(52,flowHistory.offset+1);
     if(!flow.open || flow.version!=flowHistory.version)return;
     flow.until=cg.time+1800;
     for(int i=0;i<flow.n;i++)if(flow.node[i].id==a)
@@ -121,7 +121,7 @@ static void FlowTrace(int a,int b,int reason,int when){
 }
 static void FlowEvents(const char *op,int argc){
     if(!strcmp(op,"events") && argc>=8 && argc<=52 && !(argc%4) && flowHistory.until>cg.time && flowHistory.version==atoi(CG_Argv(2))){
-        flowHistory.dropped+=max(0,atoi(CG_Argv(3)));
+        flowHistory.dropped+=Q_max(0,atoi(CG_Argv(3)));
         for(int j=4;j<argc;j+=4){
             int a=atoi(CG_Argv(j)),b=atoi(CG_Argv(j+1));
             int reason=atoi(CG_Argv(j+2)),when=atoi(CG_Argv(j+3));

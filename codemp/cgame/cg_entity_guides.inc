@@ -236,7 +236,7 @@ static void GuidePreview(qboolean draw) {
     for(int i=0;i<choiceCount;i++)
         if (!*guide.filter || Q_stristr(choices[i].type,guide.filter) ||
             Q_stristr(choices[i].weapon,guide.filter)) ids[n++]=i;
-    guide.listStart=(int)Com_Clamp(0,max(0,n-6),guide.listStart);
+    guide.listStart=(int)Com_Clamp(0,Q_max(0,n-6),guide.listStart);
     if(draw) {
         CG_LmdLabel(253,195,345,*guide.filter?va("Search   %s_",guide.filter):"Type an NPC name or weapon",gold);
         if (!n) CG_LmdLabel(254,230,340,"No match. Backspace clears your search.",muted);
@@ -257,7 +257,7 @@ static void GuidePreview(qboolean draw) {
     }
     if(GuideButton(249,362,75,"Prev",qfalse,draw)) guide.listStart-=6;
     if(GuideButton(327,362,75,"Next",qfalse,draw)) guide.listStart+=6;
-    if(draw) CG_LmdLabel(410,364,91,va("%d / %d",min(guide.listStart+6,n),n),mint);
+    if(draw) CG_LmdLabel(410,364,91,va("%d / %d",Q_min(guide.listStart+6,n),n),mint);
     if(GuideButton(508,362,96,"Back",qfalse,draw)) guide.preview=qfalse;
 }
 static void GuideOptions(qboolean draw) {
@@ -428,13 +428,13 @@ static void GuideFinishPoint(void) {
     VectorSubtract(guide.end,start,delta);
     if (guide.kind==GUIDE_ZONE) {
         for (int i=0;i<2;i++) {
-            guide.mins[i]=min(0,delta[i]);
-            guide.maxs[i]=max(0,delta[i]);
+            guide.mins[i]=Q_min(0,delta[i]);
+            guide.maxs[i]=Q_max(0,delta[i]);
             if (fabsf(delta[i])<2) { guide.mins[i]=-1; guide.maxs[i]=1; }
         }
         if (fabsf(delta[2])>4) {
-            guide.mins[2]=min(0,delta[2]);
-            guide.maxs[2]=max(0,delta[2]);
+            guide.mins[2]=Q_min(0,delta[2]);
+            guide.maxs[2]=Q_max(0,delta[2]);
         }
         GuideVectorSet("mins",guide.mins);
         GuideVectorSet("maxs",guide.maxs);
@@ -475,8 +475,8 @@ static void GuideWorld(vec3_t origin) {
             vec3_t lo,hi;
             for (int j=0;j<3;j++) {
                 float d=guide.end[j]-origin[j];
-                lo[j]=min(d,0);
-                hi[j]=max(d,0);
+                lo[j]=Q_min(d,0);
+                hi[j]=Q_max(d,0);
                 if (j==2 && fabsf(d)<=4) { lo[j]=guide.mins[j]; hi[j]=guide.maxs[j]; }
             }
             GuideBoxDraw(origin,lo,hi,gold);

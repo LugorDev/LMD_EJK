@@ -114,7 +114,7 @@ static int CatalogRows(void) {
 }
 static void CatalogFocus(int i) {
     palette.field=i;
-    if (i>=0) palette.scroll=max(0,min(i,max(palette.scroll,i-CAT_FIELDS+1)));
+    if (i>=0) palette.scroll=Q_max(0,Q_min(i,Q_max(palette.scroll,i-CAT_FIELDS+1)));
     palette.notice[0]=0;
 }
 static void CatalogCustom(void) {
@@ -303,7 +303,7 @@ static void CatalogReply(const char *s) {
     if (sscanf(line,"Entity spawned as number %5d",&id)==1 && id>=MAX_CLIENTS) {
         if (guide.awaitExit) {
             guide.awaitExit=guide.linkExit=guide.pickEnd=guide.exitPinned=qfalse;
-            guide.entranceAt=max(1,hub.lastRequest+PANEL_COMMAND_GAP);
+            guide.entranceAt=Q_max(1,hub.lastRequest+PANEL_COMMAND_GAP);
             palette.replyUntil=0;
             CatalogNotice(va("Exit #%d confirmed. Placing entrance...",id));
             return;
@@ -421,7 +421,7 @@ static void InspectorKey(int key){
     if(key==A_MWHEELUP || key==A_MWHEELDOWN){
         int dir=key==A_MWHEELUP?-1:1;
         if(cgs.cursorY>=264 && cgs.cursorX>404)InspectorAdjust(-dir);
-        else inspector.top=(int)Com_Clamp(0,max(0,palette.fields-7),inspector.top+dir);
+        else inspector.top=(int)Com_Clamp(0,Q_max(0,palette.fields-7),inspector.top+dir);
         return;
     }
     char *v=palette.pair[inspector.selected].value;
@@ -609,7 +609,7 @@ static void CatalogClick(void) {
         CatalogFocus(0);
     } else if (palette.flags && Hit(356,422,120,26)) {
         int step=cgs.cursorX<416?-CAT_FLAG_ROWS:CAT_FLAG_ROWS;
-        palette.scroll=Com_Clamp(0,max(0,CatalogRows()-CAT_FLAG_ROWS),palette.scroll+step);
+        palette.scroll=Com_Clamp(0,Q_max(0,CatalogRows()-CAT_FLAG_ROWS),palette.scroll+step);
     } else if (palette.flags && Hit(248,193,358,201)) {
         int k=palette.scroll+((int)cgs.cursorY-194)/23;
         if (cgs.cursorY<194 || k>=CatalogRows() || k>=palette.scroll+CAT_FLAG_ROWS) return;
@@ -677,8 +677,8 @@ static qboolean CatalogKey(int key,qboolean down) {
                 if (i>=0) Com_sprintf(palette.pair[i].value,128,"%.2f %.2f %.2f",a[0],a[1],a[2]);
             } else palette.offset=Com_Clamp(-4096,4096,palette.offset-d*page.step);
             palette.notice[0]=0;
-        } else if (cgs.cursorX<242) palette.top=Com_Clamp(0,max(0,palette.count-CAT_ROWS),palette.top+3*d);
-        else palette.scroll=Com_Clamp(0,max(0,CatalogRows()-(palette.flags?CAT_FLAG_ROWS:CAT_FIELDS)),palette.scroll+d);
+        } else if (cgs.cursorX<242) palette.top=Com_Clamp(0,Q_max(0,palette.count-CAT_ROWS),palette.top+3*d);
+        else palette.scroll=Com_Clamp(0,Q_max(0,CatalogRows()-(palette.flags?CAT_FLAG_ROWS:CAT_FIELDS)),palette.scroll+d);
         return qtrue;
     }
     if (palette.mode==CAT_AIM) {
@@ -818,7 +818,7 @@ static void CatalogDraw(void) {
     else if (palette.flags) {
         const catalogField_t *flags=catalogFields+e->start+e->fields;
         unsigned mask=(unsigned)strtoul(palette.pair[0].value,NULL,10);
-        int start=palette.scroll,end=min(e->flags,start+CAT_FLAG_ROWS);
+        int start=palette.scroll,end=Q_min(e->flags,start+CAT_FLAG_ROWS);
         if (!e->flags) {
             CG_LmdLabel(252,203,348,"No known spawnflags for this class.",gold);
             CatalogWrap(252,235,348,6,"Leave the value at 0 for normal behavior. Check Keys for other options. Use Edit value if your server adds a custom flag.");
@@ -858,7 +858,7 @@ static void CatalogDraw(void) {
         Button(401,364,56,"Add",qfalse);
         if (build.marked) Button(463,364,143,va("Target #%d",build.marked),qfalse);
     }
-    CG_LmdLabel(249,396,356,*palette.notice?palette.notice:palette.flags?(e->flags?va("Showing %d-%d of %d     /     Total %s",palette.scroll+1,min(e->flags,palette.scroll+CAT_FLAG_ROWS),e->flags,*palette.pair[0].value?palette.pair[0].value:"0"):"Use Edit value for custom server flags."):guide.open?"Advanced shows all properties.":"Hover for help. Tab moves between keys.",*palette.notice?gold:muted);
+    CG_LmdLabel(249,396,356,*palette.notice?palette.notice:palette.flags?(e->flags?va("Showing %d-%d of %d     /     Total %s",palette.scroll+1,Q_min(e->flags,palette.scroll+CAT_FLAG_ROWS),e->flags,*palette.pair[0].value?palette.pair[0].value:"0"):"Use Edit value for custom server flags."):guide.open?"Advanced shows all properties.":"Hover for help. Tab moves between keys.",*palette.notice?gold:muted);
     if (CatalogModelField()) {
         Button(248,422,111,"Models",qfalse);
         Button(362,422,115,"Brushes",qfalse);

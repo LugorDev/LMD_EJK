@@ -137,7 +137,7 @@ static void PageCommand(const char *op) {
         }
     } else if (!strcmp(op,"quests")) {
         page.questCount=Com_Clamp(0,24,atoi(CG_Argv(2)));
-        page.questIndex=(int)Com_Clamp(0,max(0,page.questCount-1),page.questIndex);
+        page.questIndex=(int)Com_Clamp(0,Q_max(0,page.questCount-1),page.questIndex);
         page.tracked=0;
         memset(page.quests,0,sizeof(page.quests));
     } else if (!strcmp(op,"quest") && argc==11) {
@@ -357,7 +357,7 @@ static int JournalRows(int *rows) {
         if(!*q->id || (page.questFilter && q->state!=page.questFilter-1)) continue;
         rows[n++]=i;
     }
-    page.questTop=(int)Com_Clamp(0,max(0,n-JOURNAL_ROWS),page.questTop);
+    page.questTop=(int)Com_Clamp(0,Q_max(0,n-JOURNAL_ROWS),page.questTop);
     return n;
 }
 static void JournalOverview(qboolean draw) {
@@ -549,7 +549,7 @@ static void PlayerPicker(qboolean draw) {
         if(!*page.playerSearch || Q_stristr(clean,page.playerSearch) ||
             !strcmp(va("%d",id),page.playerSearch)) ids[n++]=id;
     }
-    page.playerTop=(int)Com_Clamp(0,max(0,n-9),page.playerTop);
+    page.playerTop=(int)Com_Clamp(0,Q_max(0,n-9),page.playerTop);
     if(draw){
         CG_FillRect(215,122,371,26,card);
         CG_LmdLabel(222,126,356,va("Find player    %s_",page.playerSearch),gold);

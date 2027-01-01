@@ -86,7 +86,7 @@ static void BuilderReset(void) {
 
 static void BuilderSelect(int id) {
     build.selectId=id;
-    build.selectAt=max(1,max(cg.time,hub.lastRequest+PANEL_COMMAND_GAP));
+    build.selectAt=Q_max(1,Q_max(cg.time,hub.lastRequest+PANEL_COMMAND_GAP));
     page.version=page.pairs=page.links=0;
     page.input[0][0]=page.input[1][0]=page.input[2][0]=0;
     page.confirm=0;
@@ -185,8 +185,8 @@ static void BuilderTraceAll(trace_t *tr,vec3_t dir,int skip,builderHit_t *hits,i
                 if (a>0 || b<0) { limit=-1; break; }
             } else {
                 a/=d; b/=d;
-                if (min(a,b)>start) { start=min(a,b); side=j; }
-                limit=min(limit,max(a,b));
+                if (Q_min(a,b)>start) { start=Q_min(a,b); side=j; }
+                limit=Q_min(limit,Q_max(a,b));
             }
         }
         if (side<0 || start>limit || start>=8192*world) continue;
@@ -245,7 +245,7 @@ static void BuilderGrab(void) {
         BuilderPoint(i,point);
         VectorSubtract(center,point,delta);
         float d=DotProduct(delta,tr.plane.normal);
-        depth=max(depth,d);
+        depth=Q_max(depth,d);
     }
     VectorSubtract(tr.endpos,center,delta);
     VectorMA(delta,depth,tr.plane.normal,delta);
@@ -517,7 +517,7 @@ static void BuilderHandles(void) {
     for (int i=0;i<3;i++) {
         float a,b;
         VectorCopy(center,point);
-        point[i]+=max(16.f,Distance(center,cg.refdef.vieworg)*.23f);
+        point[i]+=Q_max(16.f,Distance(center,cg.refdef.vieworg)*.23f);
         if (!CG_WorldCoordToScreenCoord(point,&a,&b)) continue;
         float len=sqrtf((a-x)*(a-x)+(b-y)*(b-y));
         float dx=len<3?.7071f:(a-x)/len,dy=len<3?-.7071f:(b-y)/len;
@@ -784,7 +784,7 @@ static qboolean BuilderKey(int key,qboolean down) {
         else if (key==A_MWHEELUP || key==A_MWHEELDOWN || key==A_CURSOR_UP || key==A_CURSOR_DOWN) {
             if (build.grab) {
                 int direction=key==A_MWHEELUP || key==A_CURSOR_UP?1:-1;
-                if (build.distance) build.distance=Com_Clamp(16,8192,build.distance+direction*max(page.step,build.distance*.08f));
+                if (build.distance) build.distance=Com_Clamp(16,8192,build.distance+direction*Q_max(page.step,build.distance*.08f));
                 else if (build.placing) build.obj.angles[YAW]+=direction*build.angleStep;
             } else if (build.positioned) BuilderAdjust(*BuilderComponent(build.axis),key==A_MWHEELUP || key==A_CURSOR_UP?1:-1);
         }
@@ -836,7 +836,7 @@ static void DrawBuilder(void) {
     if (build.placing && build.lastStamp && build.grab) Button(13,12,72,"Edit last",qfalse);
     else if (!BuilderPending() && (hub.mask&64)) Button(13,12,72,"Create",qfalse);
     if (build.grab && !StudioOnPanel() && Hit(0,66,640,332)) {
-        int x=min(508,(int)cgs.cursorX+15),y=min(372,(int)cgs.cursorY+19);
+        int x=Q_min(508,(int)cgs.cursorX+15),y=Q_min(372,(int)cgs.cursorY+19);
         CG_FillRect(x,y,126,22,bg);
         CG_LmdLabel(x+5,y+1,116,build.positioned && build.changed?"Click to pin":"Find a surface",build.positioned && build.changed?mint:gold);
     }
