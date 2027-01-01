@@ -9418,6 +9418,7 @@ static void CG_DrawTeamVote(void) {
 }
 
 static qboolean CG_DrawScoreboard() {
+	if(!cg.showScores && cg.predictedPlayerState.pm_type==PM_DEAD && CG_RescueWaiting())return qfalse;
 	return CG_DrawOldScoreboard();
 }
 

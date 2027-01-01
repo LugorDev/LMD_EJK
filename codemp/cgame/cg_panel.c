@@ -57,6 +57,7 @@ static vec4_t gold={1,.682f,0,1},mint={.549f,.854f,1,1};
 static void Paint(int x,int y,float scale,vec4_t color,const char *s) {
     CG_Text_Paint(x,y,scale,color,s,0,0,0,FONT_MEDIUM);
 }
+#include "cg_rescue.inc"
 static qboolean Hit(int x,int y,int w,int h) {
     return cgs.cursorX>=x && cgs.cursorX<x+w && cgs.cursorY>=y && cgs.cursorY<y+h;
 }
@@ -114,6 +115,7 @@ void CG_PanelClose(void) {
     hub.achDeadline=hub.pageReady=0;
 }
 void CG_PanelReset(void) {
+    memset(&rescue,0,sizeof(rescue));
     CG_PanelClose();
     memset(&flowHistory,0,sizeof(flowHistory));
     memset(&page,0,sizeof(page));
@@ -172,7 +174,7 @@ void CG_Panel_f(void) {
     // The automatic hello can be dropped alongside connection traffic.
     // Reannounce only on demand so we don't block team selection at join.
     if (!hub.supported) {
-        trap->SendClientCommand("ach hello 1 panel1 dlg1");
+        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1");
         hub.requestAt=cg.time+PANEL_COMMAND_GAP;
     }
 }
@@ -181,6 +183,7 @@ void CG_PanelCommand(void) {
     Q_strncpyz(op,CG_Argv(1),sizeof(op));
     if (cg.demoPlayback || strcmp(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"lmdAch"),"1")) return;
     hub.supported=qtrue;
+    if(!strcmp(op,"rescue")){RescueReceive();return;}
     if(!strcmp(op,"markers")){MarkerReceive();return;}
     PageCommand(op);
     if (hub.capturing && InventoryPage() && !strcmp(op,"slots")) InventorySlots();
@@ -1014,7 +1017,7 @@ static void PanelRequestFrame(void) {
         }
         hub.retried=qtrue;
         hub.replyDeadline=0;
-        trap->SendClientCommand("ach hello 1 panel1 dlg1");
+        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1");
         hub.requestAt=cg.time+PANEL_COMMAND_GAP;
     } else if (cg.time>=hub.requestAt) {
         hub.lastRequest=cg.time;
@@ -1066,6 +1069,7 @@ void CG_PanelDraw(void) {
     }
     if (!hub.open) {
         if (trap->Key_GetCatcher() || cg.showScores || cg.scoreBoardShowing) return;
+        RescueDraw();
         if (cg_lmdQuestHud.integer && page.tracked>0 && page.tracked<=page.questCount && cg_draw2D.integer) {
             mission_t *q=&page.quests[page.tracked-1];
             if (q->state==1 && q->stage<q->steps) {

@@ -1957,6 +1957,29 @@ static int CG_CalcViewValues( void ) {
 		{//use the vehicle's viewangles to render view!
 			CG_OffsetFighterView();
 		}
+		else if (cg.predictedPlayerState.pm_type==PM_DEAD && CG_RescueWaiting()) {
+			// A fixed oblique view keeps the body and the teammate beside it in frame.
+			// Sweep a camera hull from the body so walls and ceilings constrain it.
+			vec3_t focus,desired,look,forward;
+			vec3_t lo={-4,-4,-4},hi={4,4,4};
+			vec3_t angles={36,0,0};
+			trace_t tr;
+			angles[YAW]=ps->stats[STAT_DEAD_YAW]+45;
+			AngleVectors(angles,forward,NULL,NULL);
+			VectorCopy(ps->origin,focus);
+			focus[2]-=6;
+			VectorMA(focus,-112,forward,desired);
+			CG_Trace(&tr,focus,lo,hi,desired,ps->clientNum,MASK_CAMERACLIP);
+			if(tr.startsolid || tr.fraction<.16f) {
+				VectorCopy(focus,desired);
+				desired[2]+=90;
+				CG_Trace(&tr,focus,lo,hi,desired,ps->clientNum,MASK_CAMERACLIP);
+			}
+			VectorCopy(tr.endpos,cg.refdef.vieworg);
+			VectorSubtract(focus,cg.refdef.vieworg,look);
+			vectoangles(look,cg.refdef.viewangles);
+			cam.lastTime=0;
+		}
 		else if ( cg.renderingThirdPerson ) { // loda
 			// back away from character
 #ifndef TOURNAMENT_CLIENT

@@ -2424,6 +2424,7 @@ void CG_PanelCommand(void);
 void CG_PanelPrint(const char *s);
 void CG_PanelTell(const char *s);
 void CG_PanelReset(void);
+qboolean CG_RescueWaiting(void);
 void CG_PanelClose(void);
 void CG_PanelDraw(void);
 void CG_BuilderScene(void);
