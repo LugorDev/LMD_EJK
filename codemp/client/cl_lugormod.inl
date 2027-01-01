@@ -94,10 +94,8 @@ static bool Download( const Pack &pack, const std::wstring &dir, const std::wstr
 		progress = (int)( received * 100 / pack.bytes );
 		return true;
 	};
-	std::string url = std::string( "/launcher/downloads/" ) + pack.file;
-	int status = Update_HttpGet( "https://nexilo.org" + url, NULL, write, &error );
-	if ( status == 404 && !cancel )
-		status = Update_HttpGet( "https://lugormod.com" + url, NULL, write, &error );
+	const std::string url = std::string( "https://lugormod.com/launcher/downloads/" ) + pack.file;
+	const int status = Update_HttpGet( url, NULL, write, &error );
 	CloseHandle( file );
 	if ( status == 200 && received == pack.bytes && !cancel && Matches( pack, temp )
 		&& !cancel && MoveFileW( temp.c_str(), path.c_str() ) )
