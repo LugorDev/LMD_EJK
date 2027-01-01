@@ -1938,6 +1938,18 @@ usercmd_t CL_CreateCmd( void ) {
 	// store out the final values
 	CL_FinishMove(&cmd);
 
+	// Builder keeps the cgame cursor. Normally BUTTON_TALK cancels all
+	// movement in pmove. Only forward movement keys, never editor clicks.
+	if (cl.cgameBuilderInput && Key_GetCatcher() == KEYCATCH_CGAME &&
+		cls.state == CA_ACTIVE && !clc.demoplaying && !com_unfocused->integer && !com_minimized->integer) {
+		const bool walking = (cl_run->integer == 0) != (Key_IsDown(A_SHIFT) != 0);
+		const int speed = walking ? 46 : 127;
+		cmd.forwardmove = speed * (Key_IsDown('W') - Key_IsDown('S'));
+		cmd.rightmove = speed * (Key_IsDown('D') - Key_IsDown('A'));
+		cmd.upmove = 0;
+		cmd.buttons = walking ? BUTTON_WALKING : 0;
+	}
+
 	// draw debug graphs of turning for mouse testing
 	if ( cl_debugMove->integer ) {
 		if ( cl_debugMove->integer == 1 ) {

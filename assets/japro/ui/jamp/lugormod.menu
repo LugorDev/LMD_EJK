@@ -1,3 +1,4 @@
+// Lugormod server and optional content. Navigation follows setup.menu.
 {
     menuDef {
         name "lugormod"
@@ -5,12 +6,47 @@
         rect 0 0 640 480
         visible 0
         focusColor 1 1 1 1
+        descX 320
+        descY 424
+        descScale .85
+        descColor 1 .682 0 .8
+        descAlignment ITEM_ALIGN_CENTER
         onOpen { exec "lugormod open" ; }
         onClose { exec "lugormod close" ; }
-        onESC { close lugormod ; open main ; }
-
+        onESC { play "sound/interface/button1.wav" ; close all ; open main ; }
         itemDef {
-            name backdrop
+            name really_background
+            group none
+            style WINDOW_STYLE_SHADER
+            rect 156 154 320 240
+            background "gfx/menus/main_centerblue"
+            forecolor 1 1 1 1
+            visible 1
+            decoration
+        }
+        itemDef {
+            name background_text
+            group none
+            style WINDOW_STYLE_SHADER
+            rect 0 0 160 480
+            background "gfx/menus/menu_side_text"
+            forecolor 1 1 1 1
+            visible 1
+            decoration
+        }
+        itemDef {
+            name background_text_b
+            group none
+            style WINDOW_STYLE_SHADER
+            rect 480 0 160 480
+            background "gfx/menus/menu_side_text_right"
+            forecolor 1 1 1 1
+            visible 1
+            decoration
+        }
+        itemDef {
+            name background
+            group none
             style WINDOW_STYLE_SHADER
             rect 0 0 640 480
             background "gfx/menus/main_background"
@@ -18,515 +54,689 @@
             visible 1
             decoration
         }
+        itemDef {
+            name starwars
+            group none
+            style WINDOW_STYLE_SHADER
+            rect 107 8 428 112
+            background "gfx/menus/jediacademy"
+            forecolor 1 1 1 1
+            visible 1
+            decoration
+        }
+        itemDef {
+            name left_frame
+            group lf_fr
+            style WINDOW_STYLE_SHADER
+            rect 0 50 320 160
+            background "gfx/menus/menu_boxes_left"
+            forecolor 1 1 1 1
+            visible 1
+            decoration
+        }
+        itemDef {
+            name right_frame
+            group rt_fr
+            style WINDOW_STYLE_SHADER
+            rect 320 50 320 160
+            background "gfx/menus/menu_boxes_right"
+            forecolor 1 1 1 1
+            visible 1
+            decoration
+        }
+        itemDef {
+            name newgamebutton_glow
+            group topbut
+            style WINDOW_STYLE_SHADER
+            rect 7 126 130 24
+            background "gfx/menus/menu_buttonback"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+        itemDef {
+            name newgamebutton
+            group toprow
+            style WINDOW_STYLE_EMPTY
+            type ITEM_TYPE_BUTTON
+            rect 7 126 130 24
+            text @MENUS_PLAY
+            descText @MENUS_START_PLAYING_NOW
+            font 3
+            textscale 1.1
+            textaligny 0
+            textalign ITEM_ALIGN_CENTER
+            textstyle 0
+            textalignx 65
+            forecolor 1 .682 0 1
+            visible 1
+            mouseEnter { show newgamebutton_glow }
+            mouseExit { hide newgamebutton_glow }
+            action { play "sound/interface/button1.wav" ; close all ; open multiplayermenu ; }
+        }
+        itemDef {
+            name profilebutton_glow
+            group topbut
+            style WINDOW_STYLE_SHADER
+            rect 170 126 130 24
+            background "gfx/menus/menu_buttonback"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+        itemDef {
+            name profilebutton
+            group toprow
+            text @MENUS_PROFILE
+            descText @MENUS_PROFILE_DESC
+            style WINDOW_STYLE_EMPTY
+            type ITEM_TYPE_BUTTON
+            rect 170 126 130 24
+            textaligny 0
+            font 3
+            textscale 1.1
+            textalign ITEM_ALIGN_CENTER
+            textstyle 0
+            textalignx 65
+            forecolor 1 .682 0 1
+            visible 1
+            mouseEnter { show profilebutton_glow }
+            mouseExit { hide profilebutton_glow }
+            action { play "sound/interface/button1.wav" ; close all ; open playerMenu ; }
+        }
+        itemDef {
+            name controlsbutton_glow
+            group topbut
+            style WINDOW_STYLE_SHADER
+            rect 340 126 130 24
+            background "gfx/menus/menu_buttonback"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+        itemDef {
+            name controlsbutton
+            group toprow
+            text @MENUS_CONTROLS2
+            descText @MENUS_CONFIGURE_GAME_CONTROLS
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            rect 340 126 130 24
+            font 3
+            textscale 1.1
+            textaligny 0
+            textalign ITEM_ALIGN_CENTER
+            textstyle 0
+            textalignx 65
+            backcolor 0 0 0 0
+            forecolor 1 .682 0 1
+            visible 1
+            mouseEnter { show controlsbutton_glow }
+            mouseExit { hide controlsbutton_glow }
+            action { play "sound/interface/button1.wav" ; close all ; open controlsMenu ; }
+        }
+        itemDef {
+            name setupbutton_glow
+            group topbut
+            style WINDOW_STYLE_SHADER
+            rect 502 126 130 24
+            background "gfx/menus/menu_buttonback"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+        itemDef {
+            name setupbutton
+            group toprow
+            text @MENUS_SETUP
+            descText @MENUS_CONFIGURE_GAME_SETTINGS
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            rect 502 126 130 24
+            font 3
+            textscale 1.1
+            textaligny 0
+            textalign ITEM_ALIGN_CENTER
+            textstyle 0
+            textalignx 65
+            backcolor 0 0 0 0
+            forecolor 1 .682 0 1
+            visible 1
+            mouseEnter { show setupbutton_glow }
+            mouseExit { hide setupbutton_glow }
+            action { play "sound/interface/button1.wav" ; close all ; open setup_menu ; }
+        }
 
         itemDef {
-            name edges
-            style WINDOW_STYLE_FILLED
-            rect 0 0 640 480
-            backcolor .012 .02 .065 .80
+            name title
+            rect 100 164 440 16
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox"
+            text "LUGORMOD"
+            font 3
+            textscale 0.7
+            textalign ITEM_ALIGN_CENTER
+            textalignx 220
+            textaligny -1
+            forecolor .549 .854 1 1
             visible 1
             decoration
         }
 
         itemDef {
             name panel
+            rect 260 185 340 225
             style WINDOW_STYLE_FILLED
-            rect 35 24 570 432
-            backcolor .018 .028 .066 .94
+            backcolor 0 0 .6 .5
+            border 1
+            bordercolor 0 0 .6 1
             visible 1
             decoration
         }
 
         itemDef {
-            name topline
-            style WINDOW_STYLE_FILLED
-            rect 35 24 570 2
-            backcolor .94 .62 .19 1
-            visible 1
+            name join_glow
+            rect 80 185 180 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox2"
+            forecolor 1 1 1 1
+            visible 0
             decoration
         }
 
         itemDef {
-            name title
-            type ITEM_TYPE_TEXT
-            rect 56 39 200 32
-            text "LUGORMOD"
-            font 4
-            textscale 1.65
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor 1 .73 .22 1
+            name join
+            rect 80 185 180 24
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            text "Join Server"
+            font 3
+            textscale 0.9
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 160
+            textaligny 2
+            forecolor 1 .682 0 1
             visible 1
+            descText "Connect to play.lugormod.com"
+            mouseEnter { show join_glow }
+            mouseExit { hide join_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod join" ; }
+        }
+
+        itemDef {
+            name refresh_glow
+            rect 80 209 180 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox2"
+            forecolor 1 1 1 1
+            visible 0
             decoration
+        }
+
+        itemDef {
+            name refresh
+            rect 80 209 180 24
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            text "Refresh"
+            font 3
+            textscale 0.9
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 160
+            textaligny 2
+            forecolor 1 .682 0 1
+            visible 1
+            descText "Check server status and installed packs"
+            mouseEnter { show refresh_glow }
+            mouseExit { hide refresh_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod refresh" ; }
+        }
+
+        itemDef {
+            name all_glow
+            rect 80 249 180 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox2"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+
+        itemDef {
+            name all
+            rect 80 249 180 24
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            text "Select All"
+            font 3
+            textscale 0.9
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 160
+            textaligny 2
+            forecolor 1 .682 0 1
+            visible 1
+            descText "Select all missing packs"
+            mouseEnter { show all_glow }
+            mouseExit { hide all_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod all" ; }
+        }
+
+        itemDef {
+            name none_glow
+            rect 80 273 180 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox2"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+
+        itemDef {
+            name none
+            rect 80 273 180 24
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            text "Clear All"
+            font 3
+            textscale 0.9
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 160
+            textaligny 2
+            forecolor 1 .682 0 1
+            visible 1
+            descText "Clear the pack selection"
+            mouseEnter { show none_glow }
+            mouseExit { hide none_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod none" ; }
+        }
+
+        itemDef {
+            name install_glow
+            rect 80 297 180 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox2"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+
+        itemDef {
+            name install
+            rect 80 297 180 24
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            text "Install Selected"
+            font 3
+            textscale 0.9
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 160
+            textaligny 2
+            forecolor 1 .682 0 1
+            visible 1
+            descText "Download and install the selected packs"
+            mouseEnter { show install_glow }
+            mouseExit { hide install_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod install" ; }
+        }
+
+        itemDef {
+            name cancel_glow
+            rect 80 321 180 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox2"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+
+        itemDef {
+            name cancel
+            rect 80 321 180 24
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            text "Cancel Download"
+            font 3
+            textscale 0.9
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 160
+            textaligny 2
+            forecolor 1 .682 0 1
+            visible 1
+            descText "Stop the current download"
+            mouseEnter { show cancel_glow }
+            mouseExit { hide cancel_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod cancel" ; }
+        }
+
+        itemDef {
+            name update_glow
+            rect 80 370 180 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox2"
+            forecolor 1 1 1 1
+            visible 0
+            decoration
+        }
+
+        itemDef {
+            name update
+            rect 80 370 180 24
+            type ITEM_TYPE_BUTTON
+            style WINDOW_STYLE_EMPTY
+            text "Client Update"
+            font 3
+            textscale 0.9
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 160
+            textaligny 2
+            forecolor 1 .682 0 1
+            visible 1
+            descText "Check for a newer LugormodJK client"
+            mouseEnter { show update_glow }
+            mouseExit { hide update_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod update" ; }
         }
 
         itemDef {
             name host
-            type ITEM_TYPE_TEXT
-            rect 57 77 222 24
+            rect 270 188 320 19
             text "play.lugormod.com"
-            font 4
-            textscale 0.87
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
+            font 3
+            textscale 0.78
+            textalign ITEM_ALIGN_CENTER
+            textalignx 160
             textaligny 0
-            forecolor .95 .97 1 1
+            forecolor .549 .854 1 1
             visible 1
             decoration
         }
 
         itemDef {
             name server
-            type ITEM_TYPE_TEXT
-            rect 57 100 390 24
+            rect 266 207 328 18
             cvar "cl_lugormodServer"
             font 4
-            textscale 0.97
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .38 .89 .95 1
-            visible 1
-            decoration
-        }
-
-        itemDef {
-            name playbg
-            style WINDOW_STYLE_FILLED
-            rect 451 68 132 39
-            backcolor .08 .26 .33 1
-            visible 1
-            decoration
-        }
-
-        itemDef {
-            name join
-            type ITEM_TYPE_BUTTON
-            rect 451 68 132 39
-            text "JOIN SERVER"
-            font 4
-            textscale 0.94
+            textscale 0.98
             textalign ITEM_ALIGN_CENTER
-            textalignx 66
-            textaligny 8
-            forecolor .38 .89 .95 1
+            textalignx 164
+            textaligny 0
+            forecolor 1 1 1 1
             visible 1
-            action { exec "lugormod join" ; }
+            decoration
         }
 
         itemDef {
             name packs
-            type ITEM_TYPE_TEXT
-            rect 57 139 220 24
-            text "OPTIONAL PACKS"
-            font 4
-            textscale 0.76
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .71 .82 .98 1
+            rect 261 230 338 16
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox"
+            text "Optional Packs"
+            font 3
+            textscale 0.69
+            textalign ITEM_ALIGN_CENTER
+            textalignx 169
+            textaligny -1
+            forecolor .549 .854 1 1
             visible 1
             decoration
         }
 
         itemDef {
-            name all
-            type ITEM_TYPE_BUTTON
-            rect 249 139 110 24
-            text "Select All"
-            font 4
-            textscale 0.8
-            textalign ITEM_ALIGN_CENTER
-            textalignx 55
-            textaligny 0
-            forecolor 1 .73 .22 1
-            visible 1
-            action { exec "lugormod all" ; }
-        }
-
-        itemDef {
-            name none
-            type ITEM_TYPE_BUTTON
-            rect 359 139 110 24
-            text "Clear All"
-            font 4
-            textscale 0.8
-            textalign ITEM_ALIGN_CENTER
-            textalignx 55
-            textaligny 0
-            forecolor 1 .73 .22 1
-            visible 1
-            action { exec "lugormod none" ; }
-        }
-
-        itemDef {
-            name refresh
-            type ITEM_TYPE_BUTTON
-            rect 469 139 110 24
-            text "Refresh"
-            font 4
-            textscale 0.8
-            textalign ITEM_ALIGN_CENTER
-            textalignx 55
-            textaligny 0
-            forecolor 1 .73 .22 1
-            visible 1
-            action { exec "lugormod refresh" ; }
-        }
-
-        itemDef {
-            name row0
-            style WINDOW_STYLE_FILLED
-            rect 51 165 538 38
-            backcolor .09 .14 .24 .83
-            visible 1
+            name pack0_glow
+            rect 262 249 336 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox"
+            forecolor 1 1 1 1
+            visible 0
             decoration
         }
 
         itemDef {
             name pack0
+            rect 262 249 336 24
             type ITEM_TYPE_BUTTON
-            rect 61 165 513 38
+            style WINDOW_STYLE_EMPTY
             text "Lugormod Core Pack"
-            font 4
-            textscale 0.97
+            font 3
+            textscale 0.79
             textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .95 .97 1 1
+            textalignx 10
+            textaligny 3
+            forecolor .549 .854 1 1
             visible 1
-            action { exec "lugormod 1" ; }
-        }
-
-        itemDef {
-            name detail0
-            type ITEM_TYPE_TEXT
-            rect 61 185 382 16
-            text "HD fonts, icons, loading screens, skins and sabers   /   506 MB"
-            font 4
-            textscale 0.72
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .71 .82 .98 1
-            visible 1
-            decoration
+            descText "HD fonts, icons, loading screens, skins and sabers   /   506 MB"
+            mouseEnter { show pack0_glow }
+            mouseExit { hide pack0_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod 1" ; }
         }
 
         itemDef {
             name state0
-            type ITEM_TYPE_TEXT
-            rect 446 171 134 24
+            rect 488 249 102 24
             cvar "cl_lugormodRow0"
             font 4
-            textscale 0.92
-            textalign ITEM_ALIGN_CENTER
-            textalignx 67
-            textaligny 0
-            forecolor .38 .89 .95 1
+            textscale 0.98
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 99
+            textaligny 2
+            forecolor 1 1 1 1
             visible 1
             decoration
         }
 
         itemDef {
-            name row1
-            style WINDOW_STYLE_FILLED
-            rect 51 205 538 38
-            backcolor .06 .1 .18 .83
-            visible 1
+            name pack1_glow
+            rect 262 274 336 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox"
+            forecolor 1 1 1 1
+            visible 0
             decoration
         }
 
         itemDef {
             name pack1
+            rect 262 274 336 24
             type ITEM_TYPE_BUTTON
-            rect 61 205 513 38
+            style WINDOW_STYLE_EMPTY
             text "Boonta Eve Speedway"
-            font 4
-            textscale 0.97
+            font 3
+            textscale 0.79
             textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .95 .97 1 1
+            textalignx 10
+            textaligny 3
+            forecolor .549 .854 1 1
             visible 1
-            action { exec "lugormod 2" ; }
-        }
-
-        itemDef {
-            name detail1
-            type ITEM_TYPE_TEXT
-            rect 61 225 382 16
-            text "Map by Sith-J-Culley   /   11 MB"
-            font 4
-            textscale 0.72
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .71 .82 .98 1
-            visible 1
-            decoration
+            descText "Map by Sith-J-Culley   /   11 MB"
+            mouseEnter { show pack1_glow }
+            mouseExit { hide pack1_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod 2" ; }
         }
 
         itemDef {
             name state1
-            type ITEM_TYPE_TEXT
-            rect 446 211 134 24
+            rect 488 274 102 24
             cvar "cl_lugormodRow1"
             font 4
-            textscale 0.92
-            textalign ITEM_ALIGN_CENTER
-            textalignx 67
-            textaligny 0
-            forecolor .38 .89 .95 1
+            textscale 0.98
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 99
+            textaligny 2
+            forecolor 1 1 1 1
             visible 1
             decoration
         }
 
         itemDef {
-            name row2
-            style WINDOW_STYLE_FILLED
-            rect 51 245 538 38
-            backcolor .09 .14 .24 .83
-            visible 1
+            name pack2_glow
+            rect 262 299 336 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox"
+            forecolor 1 1 1 1
+            visible 0
             decoration
         }
 
         itemDef {
             name pack2
+            rect 262 299 336 24
             type ITEM_TYPE_BUTTON
-            rect 61 245 513 38
+            style WINDOW_STYLE_EMPTY
             text "Christmas in Whoville"
-            font 4
-            textscale 0.97
+            font 3
+            textscale 0.79
             textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .95 .97 1 1
+            textalignx 10
+            textaligny 3
+            forecolor .549 .854 1 1
             visible 1
-            action { exec "lugormod 3" ; }
-        }
-
-        itemDef {
-            name detail2
-            type ITEM_TYPE_TEXT
-            rect 61 265 382 16
-            text "Map by Onobi Foondu   /   20 MB"
-            font 4
-            textscale 0.72
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .71 .82 .98 1
-            visible 1
-            decoration
+            descText "Map by Onobi Foondu   /   20 MB"
+            mouseEnter { show pack2_glow }
+            mouseExit { hide pack2_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod 3" ; }
         }
 
         itemDef {
             name state2
-            type ITEM_TYPE_TEXT
-            rect 446 251 134 24
+            rect 488 299 102 24
             cvar "cl_lugormodRow2"
             font 4
-            textscale 0.92
-            textalign ITEM_ALIGN_CENTER
-            textalignx 67
-            textaligny 0
-            forecolor .38 .89 .95 1
+            textscale 0.98
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 99
+            textaligny 2
+            forecolor 1 1 1 1
             visible 1
             decoration
         }
 
         itemDef {
-            name row3
-            style WINDOW_STYLE_FILLED
-            rect 51 285 538 38
-            backcolor .06 .1 .18 .83
-            visible 1
+            name pack3_glow
+            rect 262 324 336 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox"
+            forecolor 1 1 1 1
+            visible 0
             decoration
         }
 
         itemDef {
             name pack3
+            rect 262 324 336 24
             type ITEM_TYPE_BUTTON
-            rect 61 285 513 38
+            style WINDOW_STYLE_EMPTY
             text "Yavin Temple"
-            font 4
-            textscale 0.97
+            font 3
+            textscale 0.79
             textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .95 .97 1 1
+            textalignx 10
+            textaligny 3
+            forecolor .549 .854 1 1
             visible 1
-            action { exec "lugormod 4" ; }
-        }
-
-        itemDef {
-            name detail3
-            type ITEM_TYPE_TEXT
-            rect 61 305 382 16
-            text "Map by MagSul   /   7 MB"
-            font 4
-            textscale 0.72
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .71 .82 .98 1
-            visible 1
-            decoration
+            descText "Map by MagSul   /   7 MB"
+            mouseEnter { show pack3_glow }
+            mouseExit { hide pack3_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod 4" ; }
         }
 
         itemDef {
             name state3
-            type ITEM_TYPE_TEXT
-            rect 446 291 134 24
+            rect 488 324 102 24
             cvar "cl_lugormodRow3"
             font 4
-            textscale 0.92
-            textalign ITEM_ALIGN_CENTER
-            textalignx 67
-            textaligny 0
-            forecolor .38 .89 .95 1
+            textscale 0.98
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 99
+            textaligny 2
+            forecolor 1 1 1 1
             visible 1
             decoration
         }
 
         itemDef {
-            name row4
-            style WINDOW_STYLE_FILLED
-            rect 51 325 538 38
-            backcolor .09 .14 .24 .83
-            visible 1
+            name pack4_glow
+            rect 262 349 336 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_blendbox"
+            forecolor 1 1 1 1
+            visible 0
             decoration
         }
 
         itemDef {
             name pack4
+            rect 262 349 336 24
             type ITEM_TYPE_BUTTON
-            rect 61 325 513 38
+            style WINDOW_STYLE_EMPTY
             text "Sith Council v3"
-            font 4
-            textscale 0.97
+            font 3
+            textscale 0.79
             textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .95 .97 1 1
+            textalignx 10
+            textaligny 3
+            forecolor .549 .854 1 1
             visible 1
-            action { exec "lugormod 5" ; }
-        }
-
-        itemDef {
-            name detail4
-            type ITEM_TYPE_TEXT
-            rect 61 345 382 16
-            text "Map by Kahn   /   22 MB"
-            font 4
-            textscale 0.72
-            textalign ITEM_ALIGN_LEFT
-            textalignx 0
-            textaligny 0
-            forecolor .71 .82 .98 1
-            visible 1
-            decoration
+            descText "Map by Kahn   /   22 MB"
+            mouseEnter { show pack4_glow }
+            mouseExit { hide pack4_glow }
+            action { play "sound/interface/button1.wav" ; exec "lugormod 5" ; }
         }
 
         itemDef {
             name state4
-            type ITEM_TYPE_TEXT
-            rect 446 331 134 24
+            rect 488 349 102 24
             cvar "cl_lugormodRow4"
             font 4
-            textscale 0.92
-            textalign ITEM_ALIGN_CENTER
-            textalignx 67
-            textaligny 0
-            forecolor .38 .89 .95 1
+            textscale 0.98
+            textalign ITEM_ALIGN_RIGHT
+            textalignx 99
+            textaligny 2
+            forecolor 1 1 1 1
             visible 1
             decoration
         }
 
         itemDef {
             name status
-            type ITEM_TYPE_TEXT
-            rect 51 372 538 24
+            rect 262 382 336 21
             cvar "cl_lugormodStatus"
             font 4
-            textscale 0.9
+            textscale 0.98
             textalign ITEM_ALIGN_CENTER
-            textalignx 269
+            textalignx 168
             textaligny 0
-            forecolor .71 .82 .98 1
+            forecolor 1 .682 0 1
             visible 1
             decoration
         }
 
         itemDef {
-            name installbg
-            style WINDOW_STYLE_FILLED
-            rect 404 405 185 34
-            backcolor .29 .19 .07 1
-            visible 1
+            name back_glow
+            rect 255 444 130 24
+            style WINDOW_STYLE_SHADER
+            background "gfx/menus/menu_buttonback"
+            forecolor 1 1 1 1
+            visible 0
             decoration
         }
 
         itemDef {
             name back
+            rect 255 444 130 24
             type ITEM_TYPE_BUTTON
-            rect 50 405 69 34
+            style WINDOW_STYLE_EMPTY
             text "Back"
-            font 4
-            textscale 0.85
+            font 3
+            textscale 1.1
             textalign ITEM_ALIGN_CENTER
-            textalignx 34
-            textaligny 8
-            forecolor 1 .73 .22 1
+            textalignx 65
+            textaligny -1
+            forecolor 1 .682 0 1
             visible 1
-            action { close lugormod ; open main ; }
-        }
-
-        itemDef {
-            name client
-            type ITEM_TYPE_BUTTON
-            rect 122 405 133 34
-            text "Client update"
-            font 4
-            textscale 0.81
-            textalign ITEM_ALIGN_CENTER
-            textalignx 66
-            textaligny 8
-            forecolor .71 .82 .98 1
-            visible 1
-            action { exec "lugormod update" ; }
-        }
-
-        itemDef {
-            name cancel
-            type ITEM_TYPE_BUTTON
-            rect 255 405 145 34
-            text "Cancel download"
-            font 4
-            textscale 0.79
-            textalign ITEM_ALIGN_CENTER
-            textalignx 72
-            textaligny 8
-            forecolor .71 .82 .98 1
-            visible 1
-            action { exec "lugormod cancel" ; }
-        }
-
-        itemDef {
-            name install
-            type ITEM_TYPE_BUTTON
-            rect 404 405 185 34
-            text "INSTALL SELECTED"
-            font 4
-            textscale 0.82
-            textalign ITEM_ALIGN_CENTER
-            textalignx 92
-            textaligny 8
-            forecolor 1 .73 .22 1
-            visible 1
-            action { exec "lugormod install" ; }
+            descText "Return to the main menu"
+            mouseEnter { show back_glow }
+            mouseExit { hide back_glow }
+            action { play "sound/interface/button1.wav" ; close all ; open main ; }
         }
     }
 }

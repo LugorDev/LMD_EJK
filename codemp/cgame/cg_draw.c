@@ -6370,26 +6370,26 @@ Shows a row of icons for all usable items in player inventory at the top left of
 as well as a number of trip mines, if any.
 =====================
 */
-static void CG_DrawInventory(int y)
+static int CG_DrawInventory(int y)
 {
 	int i;
 	int ico_size = 32;
 	float xAlign = SCREEN_WIDTH - (ico_size * 1.1f * cgs.widthRatioCoef);
 
 	if (!cg_drawInventory.integer)
-		return;
+		return y;
 
 	if (!cg.snap)
-		return;
+		return y;
 
 	if (cgs.serverMod == SVMOD_JAPRO && cg.snap->ps.stats[STAT_RACEMODE] && cg.snap->ps.stats[STAT_MOVEMENTSTYLE] < MV_COOP_JKA)
-		return;
+		return y;
 
 	if (cg.snap->ps.pm_type == PM_SPECTATOR)
-		return;
+		return y;
 
 	if (cg.snap->ps.stats[STAT_HEALTH] <= 0)
-		return;
+		return y;
 
 	y += 8;
 	/*
@@ -6400,7 +6400,7 @@ static void CG_DrawInventory(int y)
 	}
 	*/
 	if (!cg.snap->ps.stats[STAT_HOLDABLE_ITEM] || !cg.snap->ps.stats[STAT_HOLDABLE_ITEMS])
-		return;
+		return y;
 
 	for (i = 0; i < HI_NUM_HOLDABLE; i++)
 	{
@@ -6411,6 +6411,19 @@ static void CG_DrawInventory(int y)
 			y += ico_size;
 		}
 	}
+	return y;
+}
+
+// The crosshair scan runs earlier in CG_Draw2D. Only reserve a HUD row
+// when that scan found a shader on this frame.
+static char cg_shaderTraceName[MAX_QPATH];
+
+static float CG_DrawShaderTrace(float y) {
+	const float width = SMALLCHAR_WIDTH * cgs.widthRatioCoef;
+	const float x = SCREEN_WIDTH - 5 - CG_DrawStrlen(cg_shaderTraceName) * width;
+
+	CG_DrawStringExt(x, y + 2, cg_shaderTraceName, colorWhite, qtrue, qtrue, width, SMALLCHAR_HEIGHT, 0);
+	return y + SMALLCHAR_HEIGHT + 4;
 }
 
 /*
@@ -6421,6 +6434,12 @@ CG_DrawUpperRight
 */
 static void CG_DrawUpperRight( void ) {
 	float	y = 0;
+
+	// CG_DrawShowPos paints three fixed rows at the top of the screen.
+	if (cg_showpos.integer) {
+		const float scale = 1.125f * SCREEN_HEIGHT / cgs.glconfig.vidHeight;
+		y = 3 * CG_Text_Height("pos", scale, FONT_SMALL2) + 3;
+	}
 
 	if (cg_drawUpperRight.integer) {
 		trap->R_SetColor(colorTable[CT_WHITE]);
@@ -6440,6 +6459,10 @@ static void CG_DrawUpperRight( void ) {
 			y = CG_DrawTimer( y );
 		}
 
+		if (cg_shaderTraceName[0]) {
+			y = CG_DrawShaderTrace(y);
+		}
+
 		if ( cg_drawRadar.integer && ( cgs.gametype >= GT_TEAM || cg.predictedPlayerState.m_iVehicleNum ) )
 		{//draw Radar in Siege mode or when in a vehicle of any kind
 			y = CG_DrawRadar ( y );
@@ -6456,8 +6479,9 @@ static void CG_DrawUpperRight( void ) {
 			y = CG_DrawPowerupIcons(y);
 		}
 
-		CG_DrawInventory(y);
+		y = CG_DrawInventory(y);
 	}
+	CG_AchHudStart(y);
 }
 
 /*
@@ -8811,11 +8835,10 @@ qboolean staticCrosshairOverride() {
 }
 
 #define MAX_XHAIR_DIST_ACCURACY	20000.0f
-static void CG_DrawShaderTrace(const trace_t *hit, const vec3_t start, const vec3_t end) {
+static void CG_UpdateShaderTrace(const trace_t *hit, const vec3_t start, const vec3_t end) {
 	vec3_t origin = {0}, angles = {0};
 	clipHandle_t model = 0;
 	const char *name;
-	float width = SMALLCHAR_WIDTH * cgs.widthRatioCoef;
 
 	if (!cgs.shaderTraceAPI || hit->fraction >= 1 || hit->allsolid)
 		return;
@@ -8831,8 +8854,7 @@ static void CG_DrawShaderTrace(const trace_t *hit, const vec3_t start, const vec
 	}
 	name = trap->TraceShader(start, end, model, origin, angles);
 	if (name && *name)
-		CG_DrawStringExt((SCREEN_WIDTH - strlen(name) * width) / 2, SCREEN_HEIGHT / 2 + 46,
-			name, colorWhite, qtrue, qtrue, width, SMALLCHAR_HEIGHT, 0);
+		Q_strncpyz(cg_shaderTraceName, name, sizeof(cg_shaderTraceName));
 }
 
 static void CG_ScanForCrosshairEntity( void ) {
@@ -8989,8 +9011,8 @@ static void CG_ScanForCrosshairEntity( void ) {
 		CG_CrosshairTrace(&trace, start, vec3_origin, vec3_origin, end, ignore, qfalse);
 	}
 
-	if (cg_shaderTrace.integer)
-		CG_DrawShaderTrace(&trace, start, end);
+	if (cg_shaderTrace.integer && cg_drawUpperRight.integer)
+		CG_UpdateShaderTrace(&trace, start, end);
 
 	if (trace.entityNum < CLIENT_SLOTS)
 	{
@@ -11268,6 +11290,7 @@ static void CG_Draw2D( void ) {
 	int				drawSelect = 0;
 
 	cg_drawnCrosshairNameClient = ENTITYNUM_NONE;
+	cg_shaderTraceName[0] = '\0';
 
 	// if we are taking a levelshot for the menu, don't draw anything
 	if ( cg.levelShot ) {
@@ -11814,8 +11837,13 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 	// draw status bar and other floating elements
 	{
 		cgProfileMark_t profile = CG_ProfileBegin();
-		CG_Draw2D();
+		// If Draw2D returns early (intermission, cinematic, etc.) there is no HUD slot.
+		CG_AchHudStart(SCREEN_HEIGHT);
+		if(CG_TerminalFrame()) CG_DialogueDraw();
+		else CG_Draw2D();
 		CG_BrushBrowserDraw();
+		CG_AchDraw();
+		CG_PanelDraw();
 		CG_ProfileEnd(CGP_HUD,profile);
 	}
 

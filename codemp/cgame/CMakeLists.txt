@@ -63,6 +63,8 @@ set(MPCGameFiles ${MPCGameFiles} ${MPCGameGameFiles})
 set(MPCGameCgameFiles
 	"${MPDir}/cgame/cg_consolecmds.c"
 	"${MPDir}/cgame/cg_brushbrowser.c"
+	"${MPDir}/cgame/cg_panel.c"
+	"${MPDir}/cgame/cg_achievements.c"
 	"${MPDir}/cgame/cg_cvar.c"
 	"${MPDir}/cgame/cg_runtime_profile.cpp"
 	"${MPDir}/cgame/cg_runtime_profile.h"

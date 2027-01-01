@@ -11423,7 +11423,8 @@ static staffSwapPhase_t CG_StaffSwapPhase( centity_t *cent, clientInfo_t *ci )
 {
 	if (cgs.serverMod == SVMOD_LMD) {
 		// Reuse the empty-hand phase without triggering JA+ swap sounds.
-		if (CG_LmdClosedHolster(&cent->currentState, ci->saber, cg_lmdHolsterClosedSaber.integer) &&
+		if (CG_LmdClosedHolster(&cent->currentState, ci->saber,
+				CG_LmdClosedEnabled(cg_lmdHolsteredSabers.integer, cg_lmdHolsterClosedSaber.integer)) &&
 			CG_HolsteredSaberVisible(cent, ci, STAFFSWAP_ONBACK))
 			return STAFFSWAP_ONBACK;
 		return STAFFSWAP_NONE;
@@ -11485,7 +11486,8 @@ static qboolean CG_HolsteredSaberVisible( centity_t *cent, clientInfo_t *ci, sta
 		return qfalse;
 
 	if (cgs.serverMod == SVMOD_LMD) {
-		if (!cg_lmdHolsteredSabers.integer || !ci->saber[0].model[0] ||
+		if (!cg.snap || !cg_lmdHolsteredSabers.integer || !ci->saber[0].model[0] ||
+			(cent->currentState.number == cg.snap->ps.clientNum && !CG_LmdOwnsSaber(&cg.snap->ps)) ||
 			(swapPhase != STAFFSWAP_ONBACK && !CG_LmdMeleeHolster(&cent->currentState, &cg.snap->ps)))
 			return qfalse;
 	} else if (cgs.serverMod != SVMOD_JAPLUS || (cent->currentState.eFlags & 0x1000)) {
@@ -11555,11 +11557,9 @@ void CG_DrawHolsteredSaber( centity_t *cent, int time, qhandle_t *gameModels, cl
 	//if ( cent->currentState.m_iVehicleNum )
 	//	return;
 
-	//A staff is a single hilt with a blade at each end, so it goes across the back rather than
-	//down a leg. Plugin 9 is the switch for that, and it is a JA+ disable bit: clearing it is what
-	//makes a JA+ server play the reach-over-the-shoulder animation, so the hilt belongs on the back
-	//exactly when the bit is clear. Dual sabers keep a hilt on each hip.
-	staffOnBack = (qboolean)(!(cp_pluginDisable.integer & JAPRO_PLUGIN_HOLSTEREDSABER)
+	// JA+ uses plugin 9 to match its shoulder animation. Lugormod can override placement.
+	staffOnBack = (qboolean)(CG_StaffBackPosition((qboolean)(cgs.serverMod == SVMOD_LMD),
+			cg_lmdStaffOnBack.integer, cp_pluginDisable.integer)
 		&& !ci->saber[1].model[0]
 		&& (ci->saber[0].type == SABER_STAFF || ci->saber[0].numBlades > 1));
 

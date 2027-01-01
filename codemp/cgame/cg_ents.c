@@ -1822,7 +1822,7 @@ Ghoul2 Insert End
 
 		ScaleModelAxis(&ent);
 	}
-	if (cent->currentState.modelGhoul2 || cg_noFX.integer <= 3)
+	if ((cent->currentState.modelGhoul2 || cg_noFX.integer <= 3) && !CG_BuilderReplaces(s1))
 		trap->R_AddRefEntityToScene (&ent);
 
 	if (cent->bolt3 == 999)
@@ -3541,7 +3541,7 @@ Ghoul2 Insert End
 	}
 
 	// add to refresh list
-	trap->R_AddRefEntityToScene(&ent);
+	if (!CG_BuilderReplaces(s1)) trap->R_AddRefEntityToScene(&ent);
 
 	// add the secondary model
 	if ( s1->modelindex2 && s1->modelindex2 < MAX_MODELS )

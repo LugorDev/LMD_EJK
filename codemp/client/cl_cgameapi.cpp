@@ -61,7 +61,12 @@ void CGVM_Init( int serverMessageNum, int serverCommandSequence, int clientNum )
 	cge->Init( serverMessageNum, serverCommandSequence, clientNum );
 }
 
+static void CL_SetBuilderInput(qboolean active) {
+	cl.cgameBuilderInput = active;
+}
+
 void CGVM_Shutdown( void ) {
+	cl.cgameBuilderInput = qfalse;
 	Cvar_Set("lmdSnaps", "");
 	if ( cgvm->isLegacy ) {
 		VM_Call( cgvm, CG_SHUTDOWN );
@@ -1982,6 +1987,8 @@ void CL_BindCGame( void ) {
 		cgi.GetGameStateExtended				= CL_GetGameStateExtended;
 		cgi.GetSnapshotExtended					= CL_GetSnapshotExtended;
 		cgi.TraceShader = CM_TraceShader;
+		cgi.SetBuilderInput = CL_SetBuilderInput;
+		Cvar_Get("cl_lmdBuilderInputAPI", "1", CVAR_ROM, "Builder movement while using the cgame cursor");
 		Cvar_Get("cl_shaderTraceAPI", "1", CVAR_ROM, "Crosshair shader lookup");
 		Cvar_Get("cl_lmdSnapshotAPI", "1", CVAR_ROM, "Extended cgame snapshot import");
 		Cvar_Get( "cl_gameStateExtended", "1", CVAR_ROM, "The cgame can read the whole gamestate (GetGameStateExtended), past the stock 16000 characters" );

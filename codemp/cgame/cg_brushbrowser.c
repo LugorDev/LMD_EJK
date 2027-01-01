@@ -7,7 +7,9 @@
 #include <math.h>
 
 #define MAX_NAMES 4096
-#define ROWS 12
+#define ROWS 10
+#define BRUSH_ROWS 7
+#define DETAIL_MAP_ROWS 3
 #define TRI_LIMIT 8192
 
 typedef struct {
@@ -25,8 +27,10 @@ typedef struct {
 	char classname[MAX_QPATH], target[MAX_QPATH];
 } brushInfo_t;
 
+static char lastBrushMap[MAX_QPATH];
+static int lastBrushIndex;
 static struct {
-	enum { OFF, LISTING, PREVIEW, HOLDING } mode;
+	enum { OFF, LISTING, DETAILS, PREVIEW, HOLDING } mode;
 	char message[64];
 	char names[MAX_NAMES][MAX_QPATH], filter[MAX_QPATH], map[MAX_QPATH];
 	int count, matches[MAX_NAMES], total, row, top, loaded;
@@ -35,9 +39,9 @@ static struct {
 	char material[MAX_QPATH];
 	brushFile_t file;
 	int number, triangles;
-	int visible[MAX_BSP_INLINE_MODELS], visibleCount, selected;
+	int visible[MAX_BSP_INLINE_MODELS], visibleCount, selected, brushTop;
 	qboolean probing;
-	qboolean clipped, valid, pressed;
+	qboolean clipped, valid, pressed, embedded;
 	float yaw, distance, radius;
 	vec3_t center;
 	polyVert_t mesh[TRI_LIMIT*3], world[TRI_LIMIT*3];
@@ -296,6 +300,7 @@ static void OpenMap(const char *name,int number) {
 	b.selected=0;
 	while (b.selected<b.visibleCount && b.visible[b.selected]<number) b.selected++;
 	if (b.selected==b.visibleCount) b.selected=0;
+	b.brushTop=max(0,min(b.selected-BRUSH_ROWS/2,b.visibleCount-BRUSH_ROWS));
 	BuildBrush(b.visible[b.selected]);
 	if (number!=b.number && number!=1)
 		Com_Printf("No preview for *%d. Showing *%d instead.\n",number,b.number);
@@ -305,32 +310,63 @@ void CG_BrushBrowserClose(void) {
 	if (!b.mode) return;
 	b.mode=OFF;
 	ReleaseFile();
-	trap->Key_SetCatcher(trap->Key_GetCatcher() & ~KEYCATCH_CGAME);
+	if (!b.embedded) trap->Key_SetCatcher(trap->Key_GetCatcher() & ~KEYCATCH_CGAME);
+	b.embedded=qfalse;
 }
 
-void CG_BrushBrowser_f(void) {
-	int i;
-	char arg[MAX_QPATH];
-	if (b.mode) { CG_BrushBrowserClose(); return; }
-	if (!cg.snap || cg.demoPlayback || cgs.serverMod!=SVMOD_LMD ||
-		(trap->Key_GetCatcher()&KEYCATCH_CGAME)) {
-		Com_Printf("Open funcs in a Lugormod game with other menus closed.\n");
-		return;
+qboolean CG_BrushBack(void) {
+	if (!b.mode) return qfalse;
+	b.pressed=qfalse;
+	if (b.mode==LISTING) {
+		if (b.embedded) return qfalse;
+		CG_BrushBrowserClose();
+		return qtrue;
 	}
+	if (b.mode==HOLDING) b.mode=PREVIEW;
+	else if (b.mode==PREVIEW) b.mode=DETAILS;
+	else {
+		ReleaseFile();
+		b.mode=LISTING;
+		b.top=max(0,min(b.row-ROWS/2,b.total-ROWS));
+	}
+	trap->Key_SetCatcher(trap->Key_GetCatcher()|KEYCATCH_CGAME);
+	return qtrue;
+}
+
+qboolean CG_BrushFullscreen(void) {
+	return b.mode>=PREVIEW;
+}
+
+void CG_BrushOpenPage(const char *map,int num) {
+	b.embedded=qtrue;
 	b.allMaps=qfalse;
 	ListMaps();
 	b.mode=LISTING;
 	b.pressed=qfalse;
-	cgs.cursorX=320;
-	cgs.cursorY=240;
-	trap->Key_SetCatcher(trap->Key_GetCatcher()|KEYCATCH_CGAME);
-	Q_strncpyz(arg,CG_Argv(1),sizeof(arg));
-	for (i=0;i<b.count;i++) if (!Q_stricmp(arg,b.names[i])) {
-		int num=atoi(CG_Argv(2));
-		if (i>=b.loaded) { b.allMaps=qtrue; Filter(); }
+	for (int i=0;i<b.count;i++) if (!Q_stricmp(map,b.names[i])) {
+		if (i>=b.loaded) b.allMaps=qtrue;
+		Filter();
+		b.row=i;
+		b.top=max(0,i-ROWS+1);
 		OpenMap(b.names[i],num>0 ? num : 1);
 		break;
 	}
+}
+
+void CG_BrushBrowser_f(void) {
+	// /funcs is a shortcut to the same page. Older servers lack /lmdmenu.
+	if (cg.snap && !strcmp(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"lmdAch"),"1")) {
+		CG_Panel_f();
+		return;
+	}
+	if (b.mode) { CG_BrushBrowserClose(); return; }
+	if (!cg.snap || cg.demoPlayback || cgs.serverMod!=SVMOD_LMD || (trap->Key_GetCatcher()&KEYCATCH_CGAME)) return;
+	int number=atoi(CG_Argv(2));
+	CG_BrushOpenPage(CG_Argv(1),number);
+	b.embedded=qfalse;
+	cgs.cursorX=320;
+	cgs.cursorY=240;
+	trap->Key_SetCatcher(trap->Key_GetCatcher()|KEYCATCH_CGAME);
 }
 
 static void Transform(vec3_t pos,vec3_t axis[3]) {
@@ -344,13 +380,8 @@ static void Transform(vec3_t pos,vec3_t axis[3]) {
 	}
 }
 
-void CG_BrushBrowserScene(void) {
-	vec3_t pos,axis[3];
-	float scale;
+static void AddBrushMesh(const vec3_t pos,vec3_t axis[3],float scale) {
 	int i,j;
-	if (b.mode<PREVIEW || !b.valid) return;
-	Transform(pos,axis);
-	scale=b.mode==PREVIEW ? 0.30f*b.distance/b.radius : 1;
 	for (i=0;i<b.triangles*3;i++) {
 		b.world[i]=b.mesh[i];
 		VectorCopy(pos,b.world[i].xyz);
@@ -363,17 +394,61 @@ void CG_BrushBrowserScene(void) {
 	}
 }
 
+void CG_BrushBrowserScene(void) {
+	vec3_t pos,axis[3];
+	if (b.mode<PREVIEW || !b.valid) return;
+	Transform(pos,axis);
+	AddBrushMesh(pos,axis,b.mode==PREVIEW ? 0.30f*b.distance/b.radius : 1);
+}
+
+// Render the selected mesh in a small scene independent of the player's
+// camera. Orbit only the thumbnail, never the angle used for placement.
+static void BrushThumbnail(void) {
+	if (!b.valid || !b.triangles || b.radius<=0) return;
+	refdef_t view={0};
+	vec3_t axis[3],angles={0,b.yaw+35+fmodf(cg.time*.016f,360),0};
+	vec3_t eyeAngles={18,0,0},pos;
+	view.x=(int)(215*cgs.screenXScale);
+	view.y=(int)(219*cgs.screenYScale);
+	view.width=(int)(182*cgs.screenXScale);
+	view.height=(int)(141*cgs.screenYScale);
+	if (view.width<=0 || view.height<=0) return;
+	view.fov_y=34;
+	view.fov_x=RAD2DEG(2*atanf(tanf(DEG2RAD(17))*(float)view.width/view.height));
+	view.time=cg.time;
+	view.rdflags=RDF_NOWORLDMODEL;
+	AnglesToAxis(eyeAngles,view.viewaxis);
+	AnglesToAxis(angles,axis);
+	VectorScale(view.viewaxis[0],192,pos);
+	trap->R_SetColor(NULL);
+	trap->R_ClearScene();
+	AddBrushMesh(pos,axis,49.f/b.radius);
+	trap->R_RenderScene(&view);
+}
+
+static int MapRows(void) {
+	return b.mode==DETAILS?DETAIL_MAP_ROWS:ROWS;
+}
+
 static void Confirm(void) {
 	vec3_t pivot,axis[3];
 	int placement;
 	int i;
 	if (b.mode==LISTING) {
-		if (b.total) OpenMap(b.names[b.matches[b.row]],1);
+		if (b.total) {
+			OpenMap(b.names[b.matches[b.row]],1);
+			if (b.mode==PREVIEW) {
+				b.mode=DETAILS;
+				b.top=max(0,min(b.row-1,b.total-DETAIL_MAP_ROWS));
+			}
+		}
 		return;
 	}
+	if (b.mode==DETAILS) { b.mode=PREVIEW; return; }
 	placement=PlacementModel();
 	if (!b.valid || !b.triangles || !placement) return;
 	if (b.mode==PREVIEW) {
+		if (CG_BuilderBrush(placement,b.yaw)) return;
 		b.mode=HOLDING;
 		cgs.cursorX=320;
 		cgs.cursorY=240;
@@ -384,6 +459,7 @@ static void Confirm(void) {
 	trap->SendClientCommand(va("place func_static * origin,%.1f %.1f %.1f,model,*%d,angles,0 %.1f 0",
 		pivot[0],pivot[1],pivot[2],placement,b.yaw));
 	CG_BrushBrowserClose();
+	CG_PanelClose();
 }
 
 static void Step(int delta) {
@@ -396,6 +472,8 @@ static void Step(int delta) {
 	} else {
 		int n=b.visibleCount;
 		b.selected=(b.selected+delta+n*ROWS)%n;
+		if (b.selected<b.brushTop) b.brushTop=b.selected;
+		if (b.selected>=b.brushTop+BRUSH_ROWS) b.brushTop=b.selected-BRUSH_ROWS+1;
 		BuildBrush(b.visible[b.selected]);
 	}
 }
@@ -424,7 +502,8 @@ qboolean CG_BrushBrowserKey(int key,qboolean down) {
 	if (!down) return qtrue;
 	if (key&K_CHAR_FLAG) {
 		int ch=key&255;
-		if (b.mode==LISTING && ch && strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/",ch) && len<MAX_QPATH-1) {
+		if (b.mode<=DETAILS && ch && strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/",ch) && len<MAX_QPATH-1) {
+			if (b.mode==DETAILS) CG_BrushBack();
 			b.filter[len]=ch;
 			b.filter[len+1]=0;
 			Q_strlwr(b.filter);
@@ -433,20 +512,22 @@ qboolean CG_BrushBrowserKey(int key,qboolean down) {
 		return qtrue;
 	}
 	switch (key) {
-	case A_ESCAPE: CG_BrushBrowserClose(); break;
+	case A_ESCAPE: case A_MOUSE2: CG_BrushBack(); break;
 	case A_TAB:
+		if (b.mode==DETAILS) CG_BrushBack();
 		if (b.mode==LISTING) { b.allMaps=!b.allMaps; Filter(); }
 		break;
-	case A_MOUSE2:
-		if (b.mode==HOLDING) b.mode=PREVIEW;
-		else if (b.mode==PREVIEW) { ReleaseFile(); b.mode=LISTING; }
-		else CG_BrushBrowserClose();
-		break;
 	case A_BACKSPACE:
+		if (b.mode==DETAILS && len) CG_BrushBack();
 		if (b.mode==LISTING && len) { b.filter[len-1]=0; Filter(); }
 		break;
-	case A_MWHEELUP: Step(-1); break;
-	case A_MWHEELDOWN: Step(1); break;
+	case A_MWHEELUP: case A_MWHEELDOWN: {
+		int d=key==A_MWHEELUP?-1:1;
+		if (b.mode==DETAILS && Over(215,150,182,MapRows()*21) && b.total>MapRows())
+			b.top=(int)BrowserClamp(0,b.total-MapRows(),b.top+d);
+		else Step(d);
+		break;
+	}
 	case A_PAGE_UP: Step(-ROWS); break;
 	case A_PAGE_DOWN: Step(ROWS); break;
 	case A_CURSOR_UP: case A_CURSOR_DOWN:
@@ -454,68 +535,146 @@ qboolean CG_BrushBrowserKey(int key,qboolean down) {
 		else Step(key==A_CURSOR_UP ? -1 : 1);
 		break;
 	case A_CURSOR_LEFT: case A_CURSOR_RIGHT:
-		if (b.mode!=LISTING) b.yaw=fmodf(b.yaw+(key==A_CURSOR_LEFT ? 345 : 15),360);
+		if (b.mode!=LISTING) b.yaw=fmodf(b.yaw+(key==A_CURSOR_LEFT ? 359 : 1),360);
 		break;
 	case A_ENTER: Confirm(); break;
 	case A_MOUSE1:
-		if (b.mode==HOLDING) Confirm();
-		else if (b.mode==LISTING && Over(148,68,344,20)) {
-			b.allMaps=cgs.cursorX>=320;
-			Filter();
+		if (!b.embedded || b.mode>=PREVIEW) {
+			lmdFooterAction_t action=CG_LmdFooter(b.mode>=PREVIEW?LMD_PREVIEW:LMD_PAGE,qfalse);
+			if (action==LMD_BACK) { CG_BrushBack(); break; }
+			if (action==LMD_RESUME) { CG_BrushBrowserClose(); CG_PanelClose(); break; }
 		}
-		else if (Over(148,381,99,26)) Step(-1);
+		if (b.mode<=DETAILS) {
+			if (LMD_SHOW_FAVORITES && b.mode==DETAILS && Over(417,398,166,22)) {
+                CG_PanelSaveBrush(b.map,b.number);
+                Q_strncpyz(b.message,"Saved to Favorites",sizeof(b.message));
+            } else if (b.mode==LISTING && *lastBrushMap && Over(417,398,166,22)) {
+                CG_BrushOpenPage(lastBrushMap,lastBrushIndex);
+            } else if (Over(400,87,185,24)) {
+				if (b.mode==DETAILS) CG_BrushBack();
+				b.allMaps=cgs.cursorX>=494;
+				Filter();
+			} else if (Over(215,150,182,MapRows()*21)) {
+				int row=b.top+((int)cgs.cursorY-150)/21;
+				if (row<b.total && (b.mode!=DETAILS || b.row!=row)) {
+					if (b.mode==DETAILS) CG_BrushBack();
+					b.row=row;
+					Confirm();
+				}
+			} else if (b.mode==DETAILS && Over(408,150,179,BRUSH_ROWS*21)) {
+				int row=b.brushTop+((int)cgs.cursorY-150)/21;
+				if (row==b.selected) Confirm();
+				else if (row<b.visibleCount) Step(row-b.selected);
+			} else if (Over(408,369,86,26)) Step(-1);
+			else if (Over(500,369,87,26)) Step(1);
+			else if (b.mode==DETAILS && PlacementModel() && Over(325,423,90,26)) {
+				b.mode=PREVIEW;
+				Confirm();
+			} else if (Over(225,423,b.mode==DETAILS && PlacementModel()?90:190,26) ||
+				(b.mode==DETAILS && Over(215,219,182,141))) Confirm();
+		} else if (b.mode==HOLDING) {
+			Confirm();
+		} else if (Over(148,381,99,26)) Step(-1);
 		else if (Over(393,381,99,26)) Step(1);
 		else if (Over(251,381,138,26)) Confirm();
-		else if (b.mode==LISTING && Over(148,110,344,264)) {
-			int row=b.top+(int)(cgs.cursorY-110)/22;
-			if (row<b.total) { b.row=row; Confirm(); }
-		}
 		break;
 	}
 	return qtrue;
 }
 
-static vec4_t panel={.025f,.055f,.08f,.94f}, accent={.39f,.95f,.87f,1}, focus={.08f,.33f,.36f,.98f};
+static vec4_t panel={.02f,.04f,.22f,.84f}, accent={.55f,.85f,1,1}, focus={.23f,.32f,.76f,.72f};
+static vec4_t gold={1,.682f,0,1}, idle={.74f,.74f,1,1};
 static void Label(int x,int y,const char *s,const float *color) {
-	CG_DrawStringExt(x,y,s,color,qtrue,qtrue,6,12,56);
+	CG_LmdLabel(x,y,490-x,s,color);
 }
 
 static void Button(int x,int width,const char *title) {
-	CG_FillRect(x,381,width,26,Over(x,381,width,26)?focus:panel);
-	CG_DrawRect(x,381,width,26,1,accent);
-	Label(x+width/2-3*(int)strlen(title),388,title,colorWhite);
+	CG_LmdButton(x,381,width,title);
+}
+
+// The same content is used by the dashboard and the legacy-server fallback.
+void CG_BrushPageDraw(void) {
+	if (b.loaded!=cgs.brushSourceCount) {
+		if (b.mode==DETAILS) CG_BrushBack();
+		ListMaps();
+	}
+	for (int i=0;i<2;i++) {
+		int x=400+94*i;
+		CG_FillRect(x,87,91,24,Over(x,87,91,24)?focus:panel);
+		CG_LmdLabel(x+6,89,80,i?"All maps":"Loaded maps",i==b.allMaps?gold:idle);
+	}
+	CG_FillRect(215,120,182,24,panel);
+	CG_LmdLabel(221,122,170,*b.filter?va("> %s_",b.filter):"Type to filter maps...",accent);
+	int rows=MapRows();
+	CG_FillRect(215,150,182,rows*21,panel);
+	for (int i=0;i<rows && i+b.top<b.total;i++) {
+		int y=150+i*21, id=b.matches[b.top+i];
+		if (Over(215,y,182,21) || b.row==i+b.top) CG_FillRect(215,y,182,21,focus);
+		CG_LmdLabel(221,y+1,169,b.names[id],b.row==i+b.top?gold:idle);
+	}
+	if (b.total>rows) CG_FillRect(395,150+rows*21*b.top/b.total,2,max(2,rows*21*rows/b.total),accent);
+	if (b.mode==DETAILS) {
+		CG_FillRect(215,219,182,141,panel);
+		BrushThumbnail();
+		CG_DrawRect(215,219,182,141,1,Over(215,219,182,141)?gold:accent);
+	}
+	CG_LmdLabel(218,370,176,va("%d / %d maps",b.total?b.row+1:0,b.total),idle);
+	if (!b.total) {
+		CG_LmdLabel(414,155,172,"No matching maps",idle);
+		return;
+	}
+	int id=b.matches[b.row];
+	CG_LmdLabel(411,122,174,b.names[id],colorWhite);
+	if (b.mode==DETAILS) {
+		int global=PlacementModel(),first=b.brushTop;
+		CG_FillRect(408,150,179,BRUSH_ROWS*21,panel);
+		for (int i=0;i<BRUSH_ROWS && first+i<b.visibleCount;i++) {
+			int y=150+i*21,n=b.visible[first+i];
+			qboolean selected=b.selected==first+i;
+			if (selected || Over(408,y,179,21)) CG_FillRect(408,y,179,21,focus);
+			CG_LmdLabel(413,y+1,40,va("*%d",n),selected?gold:accent);
+			CG_LmdLabel(456,y+1,126,*b.info[n].classname?b.info[n].classname:"Inline model",selected?colorWhite:idle);
+		}
+		if (b.visibleCount>BRUSH_ROWS)
+			CG_FillRect(585,150+147*b.brushTop/b.visibleCount,2,max(2,147*BRUSH_ROWS/b.visibleCount),accent);
+		CG_LmdLabel(410,302,176,global?va("Global ID   *%d",global):"Preview only",gold);
+		CG_LmdLabel(410,323,176,va("%d / %d visible",b.selected+1,b.visibleCount),idle);
+		CG_LmdLabel(410,344,176,b.material,accent);
+	} else {
+		CG_LmdLabel(410,159,176,id<b.loaded?"Loaded on server":"Preview only",accent);
+		if (id<b.loaded && cgs.brushSources[id].count>1) {
+			int base=cgs.brushSources[id].first;
+			CG_LmdLabel(410,187,176,va("Global IDs  *%d - *%d",base+1,base+cgs.brushSources[id].count-1),idle);
+		}
+		CG_LmdLabel(410,233,176,"Select a map to see",idle);
+		CG_LmdLabel(410,253,176,"its visible brushes.",idle);
+	}
+	if(b.mode==DETAILS && b.number>0) {
+        Q_strncpyz(lastBrushMap,b.map,sizeof(lastBrushMap));
+        lastBrushIndex=b.number;
+        if (LMD_SHOW_FAVORITES) CG_LmdLabel(418,399,164,"Save to Favorites",Over(417,398,166,22)?colorWhite:gold);
+    } else if(*lastBrushMap) CG_LmdLabel(418,399,164,"Last brush",Over(417,398,166,22)?colorWhite:gold);
+    CG_LmdButton(408,369,86,"PREV");
+	CG_LmdButton(500,369,87,"NEXT");
+	if (b.mode==DETAILS && PlacementModel()) {
+		CG_LmdButton(225,423,90,"Full view");
+		CG_LmdButton(325,423,90,"Grab");
+	} else CG_LmdButton(225,423,190,b.mode==DETAILS?"Full view":"Open map");
+	CG_LmdLabel(218,404,178,*b.message?b.message:b.mode==DETAILS?"Scroll to cycle brushes":"Scroll to cycle maps",*b.message?gold:idle);
 }
 
 void CG_BrushBrowserDraw(void) {
-	int i;
 	if (!b.mode) return;
-	if (!(trap->Key_GetCatcher()&KEYCATCH_CGAME)) { CG_BrushBrowserClose(); return; }
-	if (b.mode==LISTING) {
-		if (b.loaded!=cgs.brushSourceCount) ListMaps();
-		CG_FillRect(140,40,360,374,panel);
-		Label(150,48,"LUGORMOD   /   BRUSH BROWSER",accent);
-		Label(385,48,va("%d / %d MAPS",b.total?b.row+1:0,b.total),colorWhite);
-		for (i=0;i<2;i++) {
-			int x=148+172*i;
-			qboolean active=(qboolean)(i==b.allMaps);
-			if (active || Over(x,68,172,20)) CG_FillRect(x,68,172,20,focus);
-			if (active) CG_FillRect(x,86,172,2,accent);
-			Label(x+54,71,i?"ALL MAPS":"LOADED",active?accent:colorWhite);
-		}
-		Label(150,93,b.message[0]?b.message:b.filter[0]?va("> %s_",b.filter):"Type to filter maps...",colorWhite);
-		for (i=0;i<ROWS && i+b.top<b.total;i++) {
-			int y=110+i*22, id=b.matches[b.top+i];
-			const char *range="Preview only";
-			if (id<b.loaded) {
-				int base=cgs.brushSources[id].first, count=cgs.brushSources[id].count;
-				range=count>1 ? va("*%d - *%d",base+1,base+count-1) : "No brushes";
-			}
-			if (Over(148,y,344,22) || b.row==i+b.top) CG_FillRect(148,y,344,22,focus);
-			Label(152,y+5,va("%.34s",b.names[id]),b.row==i+b.top?accent:colorWhite);
-			Label(380,y+5,range,id<b.loaded?accent:colorWhite);
-		}
-		if (!b.total) Label(207,200,"No maps match. Backspace to edit.",colorWhite);
-		Button(251,138,"OPEN MAP");
+	if (!(trap->Key_GetCatcher()&KEYCATCH_CGAME)) { CG_BrushBrowserClose(); CG_PanelClose(); return; }
+	if (b.mode<=DETAILS) {
+		if (b.embedded) return;
+		CG_LmdPageFrame("BRUSH BROWSER");
+		CG_LmdHeading(48,89,"MAP SOURCE");
+		CG_LmdLabel(48,125,150,"Tab switches map lists.",idle);
+		CG_LmdLabel(48,149,150,"Enter opens a selection.",idle);
+		CG_BrushPageDraw();
+		CG_LmdCursor();
+		return;
 	} else {
 		brushInfo_t *info=&b.info[b.number];
 		dmodel_t *model=&b.file.models[b.number];
@@ -541,14 +700,15 @@ void CG_BrushBrowserDraw(void) {
 			else Label(282,388,"PREVIEW ONLY",colorWhite);
 		}
 	}
-	if (b.mode!=HOLDING) {
+	if (b.mode==PREVIEW) {
 		Button(148,99,"< PREV");
 		Button(393,99,"NEXT >");
 	}
-	CG_FillRect(115,418,410,26,panel);
-	Label(123,425,b.mode==HOLDING?"Click place  Up/down depth  Left/right rotate  RMB back":
-		b.mode==LISTING?"Tab maps   Wheel scroll   Click open   Esc close":
-		"Wheel cycle   Left/right rotate   RMB maps   Esc close",colorWhite);
+	if (b.mode>=PREVIEW) {
+		CG_FillRect(211,417,218,26,panel);
+		CG_LmdLabel(216,421,208,b.mode==HOLDING?"Click place   Arrows rotate / depth":"Wheel cycle   Left / right rotate",colorWhite);
+	}
+	CG_LmdFooter(LMD_PREVIEW,qtrue);
 	trap->R_SetColor(NULL);
-	CG_DrawPic(cgs.cursorX-8,cgs.cursorY-8,16,16,cgs.media.selectCursor);
+	CG_LmdCursor();
 }

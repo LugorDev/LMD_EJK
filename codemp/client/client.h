@@ -133,6 +133,7 @@ typedef struct clientActive_s {
 	vec3_t		cgameViewAngleForce;
 	int			cgameViewAngleForceTime;
 
+	qboolean	cgameBuilderInput;
 	float		cgameSensitivity;
 
 	int			cgameForceSelection;

@@ -1,5 +1,11 @@
 # Lugormod client support
 
+[World Inspector and Logic](logic-inspector.md)
+
+[Player menu guide](player-update.md)
+
+[Builder workspace and player menu guide](workspace-update.md)
+
 The native EJK client and cgame recognize Lugormod, the colored v3 gamename
 and Lugormod X. The gameplay port draws on taysta/TaystJK at 3f9f0097a
 (lugormod-prediction) and LugorDev/Lugormod-v3 at 50f42520c (develop).
@@ -39,18 +45,176 @@ the paired binaries, then repeat with a pre-extension cgame. Expect 512 and
 256 respectively. Check movement, scaled models, Force Sight and the HUD
 with a logged-in character as a separate gameplay test.
 
+## Player menu
+
+On a compatible server, press **Esc** and choose **Lugormod** between
+Profile and Controls. When Voice Chat or Add Bot uses that slot, look
+immediately below the Profile slot. You can also use /lmdmenu or open a
+specific page with /lmdmenu Settings or /lmdmenu Achievements.
+
+The menu opens directly to Characters with the sidebar on the left.
+Click a group heading to expand or collapse it. In the sidebar only one
+group opens at a time. **Entity Modding** groups the brush browser,
+entity editor, inspection tools, map entities, models, shaders and
+favorites. Some tools require server permissions.
+
+Under **Character / Skills**, select a skill and click **Raise skill** or
+**Lower skill** twice to confirm. The same skill stays open while the server
+updates the level, costs and available points. Wait for the buttons to turn
+gold and blue again before making another change.
+
+Under **Character**, **Inventory** shows general items followed by quest
+items marked Q. Use Prev, Next, the mouse wheel or Page Up and Page Down
+to browse. Select an item to see its details. General items offer Use
+and Trade. Quest items link to the Journal. IDs are the server's original
+inventory numbers and can appear out of order.
+
+Back, Esc and right-click step back one screen. Resume returns to gameplay.
+Achievements and the brush browser remember the page you opened them from.
+The /funcs shortcut opens Brush browser under Entity Modding. When opened
+directly with /ach, closing the achievement book returns to the game.
+Sign in and select a character to view account achievements.
+
+In **Settings**, click **Pinned goals** to cycle cg_achievementTracker.
+Hidden (0) keeps pinned goals in the book. Compact (1, default) shows
+one goal. Expanded (2) shows up to three when space permits. The tracker
+starts below the upper-right HUD and hides during menus and the scoreboard.
+
+## 3D builder
+
+Open **Esc / Lugormod / Entity Modding / Builder mode**, or type `/builder`.
+Aim at an object first, click one in the map, or use `/builder 40` for a known
+ID. The server must support the Lugormod editor and allow SpawnString.
+Placing props and brushes also requires Place permission.
+
+Use **WASD** to move while the mouse controls the editor. Hold Shift to
+switch between running and walking. This requires the updated LugormodJK
+executable and client package. Movement and noclip follow the server's rules.
+
+For normal mouse look, choose **Walk** or press Tab. Use `/builder` to return
+to the same selection. You can bind a spare key with `/bind F6 builder`
+to switch between the two views. This replaces any existing F6 binding.
+
+- **Move (M)**, **Rotate (R)** or **Scale (V)** selects a tool. Drag a colored
+  handle or use the wheel. Left and right change the axis. Up and down step
+  along it. Movement starts at 1 unit. Rotation starts at 1°. Click the step size to cycle through 1°, 5°,
+  15°, 45° and 90°. N snaps the origin to the grid.
+  Model props support uniform scaling. Existing brushes rotate about their
+  original pivot, which may be away from the visible center.
+- **Grab (G)** follows the surface under the mouse. Press F to switch to free
+  placement, adjust distance with the wheel and click to pin the preview.
+  Press F again while grabbing to return to surface snapping.
+  Use **Apply** or Enter to commit one property change. The gold outline is a
+  local preview. Collision stays at the server position until the change lands.
+  Esc or right-click cancels a preview. Use **Done** to return to the game.
+- **Copy (C)** makes a stamp from a model prop or a loaded static brush.
+  **MD3 (P)** opens the model search. Click a model and choose **Preview in
+  builder**. **Brushes (B)** opens the brush browser. Select a loaded map,
+  preview a brush and click **Grab**. An unloaded map is preview-only.
+  Turn the wheel to rotate a stamp, click a surface, then **Place**. Repeat
+  or press Esc to finish. For model stamps, toggle **Solid** or **Decor**.
+  Copies preserve geometry without copying scripts, permissions or targets.
+- **Keys (K)** opens the property editor for exact values or selection by ID.
+  Use this for invisible logic entities. **Builder** returns to the 3D view.
+- **Show lines** displays saved connections for the selection. **FROM**
+  activates the selection and **TO** receives its signal. Hiding lines
+  leaves the map unchanged.
+- To make a button open a door, select the door and click **Set destination**
+  (T). If it has no targetname, save a unique name in Keys and repeat.
+  Select the button and click **Connect to #** (L). Review the direction
+  at the top and the target change at the bottom. **Apply** replaces the
+  button's target. All entities sharing that targetname can be activated.
+  **Cancel** clears the preview and destination without undoing saved edits.
+- **Undo** (Backspace) and **Redo** (Shift + Backspace) use server history for
+  the selected entity. Changing selections can reset that history. To remove
+  the last placement, use the server's `undoplace` action. Saving the map still
+  follows the server's normal builder workflow.
+
+### Create an entity
+
+In the builder, press **E** or click **Create**. The first tab shown is
+**Lugormod**. Select **All** to search every class by name. Scroll over the
+list on the left to browse classes or over the right panel to browse keys.
+Switching classes starts a new form. Back returns to the workspace.
+
+1. Choose a class. Under **Keys**, click a value and type. Hover for help.
+   Tab and Shift + Tab move between fields. Empty values use server defaults.
+   Use **Custom key** and **Add** for extra properties. The X clears a value.
+2. Select **Spawnflags** to toggle options and hover over each for its meaning.
+   Scroll or use **Prev** and **Next** to browse the list. See the
+   [reference for every class](lugormod-spawnflags.md). You can also type a
+   combined value into the spawnflags key. For a model field, choose **Models**
+   to browse MD3s or **Brushes** to pick a loaded brush. To connect the new
+   entity to a destination, use **Set destination** before opening Create and
+   click **Target #** in the form.
+3. Choose **Position**. Move with WASD, point at a surface, scroll to offset
+   from the surface and click to pin. Shift + wheel rotates a visible model
+   preview. Entities without a model use a position marker.
+4. Press Enter or click **Place**. Each new copy requires another pin and
+   confirmation. **Edit fields** returns to the form. **Edit last** selects
+   the new entity when the server reports its number. **Done** returns to
+   the normal workspace.
+
+For a solid crate, select **Misc** and search for `misc_model_breakable`.
+Select the model key, click **Models**, search for `imp_mine/crate`, select
+the crate and choose **Use model**. Enable flag 1 under **Flags**. Choose
+**Position**, click the floor and press Enter.
+
+The catalog comes from the Lugormod-v4 source at build time. It covers the
+spawn table and item list. Plugin additions and server-specific keys can
+differ. The server checks placement permissions and determines which classes
+can spawn. Keep using your normal map save workflow.
+
+### Guided setup
+
+Press **E** in the builder, choose **All** and search for the class.
+**Setup**, **Keys** and **Spawnflags** share the same values. Switch between
+them before choosing **Position**.
+
+- For **NPC_spawner**, cycle installed NPCs or clear the type with X and
+  type a server NPC name. Leave Trigger name empty for an immediate spawn.
+  The preview uses local definitions and the default skin. The server
+  controls the actual loadout. Pin a clear floor spot, then choose **Place**.
+  The box accounts for the feet below the origin. Red means blocked or too
+  steep. Move the point or use the wheel to adjust the offset. Server-only
+  types use standard bounds if no local definition matches.
+- For **lmd_door**, **t2_door** and **lmd_mover**, set the model and
+  speed or duration, pin the start, click **Path**, then click the end.
+  Check the travel line and click **Place**. Movers use one segment and a
+  return velocity. Configure activation through the trigger name.
+- For **trigger_multiple**, **trigger_once**, **trigger_hurt**,
+  **trigger_push** and **trigger_teleport**, use a size preset or pin the
+  start and choose **Resize** to pick the opposite corner. Two points on
+  level ground preserve the configured height.
+- For **trigger_teleport**, enter an existing target or choose **Pick a new
+  destination in 3D**. Pin the entrance, then the exit on clear floor.
+  Click **Place** and wait for both server replies. If interrupted, check
+  for an existing target_position before retrying.
+- **lmd_playercheck** provides profession, level, credit and pass/fail
+  settings. **lmd_terminal** supports six numbered choices. Fill each
+  label and target in order, starting at 1.
+
+## Browse models and shaders
+
+Open **Entity Modding** and choose **Models** or **Shaders**. Each folder
+shows its file count. Click a folder to expand or collapse it, or use
+**Expand all** and **Collapse all**. Type to filter across folders.
+Matching folders open automatically. Click a file to preview it or use
+the arrow keys and Enter. Opening a favorite reveals its folder.
+
 ## Browse func_static models
 
-Open `/funcs` on a Lugormod server. The **Loaded** tab shows the current map and registered BSPs in load order. Each range includes hidden models and excludes the BSP's world model. Tab switches to **All Maps**, where you can preview local maps that have not been loaded. Use the normal `misc_bsp` workflow on the server to make them available for placement.
+Choose **Entity Modding / Brush browser** or use `/funcs` to open the same page. Older servers without the player menu still support local browsing with `/funcs`. The **Loaded** tab shows the current map and registered BSPs in load order. Each range includes hidden models and excludes the BSP's world model. Tab switches to **All Maps**, where you can preview local maps that have not been loaded. Use the normal `misc_bsp` workflow on the server to make them available for placement.
 
-Type part of a map name to filter the list. Click a map or press Enter. To jump directly to an original model, use `/funcs hoth2 86`.
+Type part of a map name to filter the list. Click a map or press Enter to inspect its brushes. The 3D preview appears in the menu and updates as you cycle through visible brushes. Choose **Grab** to start placing a loaded brush, or choose **Full view** to inspect it. Enter or a second click on the selected row also opens the full view. To jump directly to an original model, use `/funcs hoth2 86`.
 
-- Scroll or click Prev and Next to cycle visible models. Page Up and Page Down jump 12 entries. Direct jumps skip hidden models and wrap at the end.
+- Scroll or click Prev and Next to cycle visible models. Page Up and Page Down jump 10 entries. Direct jumps skip hidden models and wrap at the end.
 - Read **Original model** for the source BSP number and **Placement model** for the number used on this server. The preview also shows the original class and name when available, size and first drawable shader.
-- Use Left and Right to turn the brush in 15-degree steps. Grab or Enter switches to full size. Move the mouse to position the brush, use Up and Down for depth and scroll to change models.
-- Left-click or press Enter again to place. Right-click goes back one screen. Escape cancels.
+- Use Left and Right to turn the full preview in 1° steps. Grab or Enter brings the full-size brush into Builder mode if you have editor permissions. Click a surface to pin the brush, then choose Place.
+- With placement permission alone, Grab uses the simpler placement controls. Move the mouse to position the brush, use Up and Down for depth and click to place.
+- Right-click or Escape steps back through preview, details and the map list. Resume cancels the preview and returns to play.
 
-The client sends a normal `place func_static * origin,...,model,*N,angles,...` with the placement number. Only the server can authorize placement. Use your normal save workflow. Preserve BSP load order when reloading saved layouts because the saved number depends on that order.
+Only the server can authorize placement. Use your normal save workflow. Preserve BSP load order when reloading saved layouts because the saved number depends on that order.
 
 On t2_trip, hoth2 model `*86` becomes `*166` when hoth2 is the first import. Loading t2_rogue before hoth2 changes it to `*215`. Additional instances of the same imported BSP reuse its range. The browser does not import maps or change server or vanilla client limits. Lighting and curved surfaces are approximate. Complex previews are capped at 8192 triangles.
 
@@ -74,14 +238,27 @@ resetting scale, a partially extended blade and switching sabers.
 
 ## Holstered sabers on Lugormod
 
-With `cg_lmdHolsteredSabers 1` (default), Jedi and Sith display their
-hilts when melee is equipped. Set `cg_lmdHolsterClosedSaber 1` to also
-holster an equipped saber once all its blades have retracted. Its default
-of 0 keeps a switched-off saber in hand. Both options are client-side.
-Set `cg_lmdHolsteredSabers 0` to disable both displays. The existing
-cp_pluginDisable bit 29 disables all holsters. Bit 9 moves a staff to the hip.
-The local player uses the profession stat. Other players require a server
-that sends the Jedi/Sith melee flag in entityState.userInt3.
+Open **Saber Profile** from the main menu or in game. In the **Holster**
+section beside **Blade Color**, click or scroll over **Saber** or **Staff**
+to cycle through the options. Use the normal **Apply** button to save them with your saber choices.
+Applying converts the older closed-saber toggle to the equivalent mode
+and clears that toggle.
+
+Use `cg_lmdHolsteredSabers` to control when hilts are displayed.
+
+- 0 disables Lugormod holsters.
+- 1 (default) holsters a Jedi or Sith player's saber in melee if they own it.
+- 2 also holsters an equipped saber once all blades have fully retracted.
+
+Older configs with `cg_lmdHolsterClosedSaber 1` still enable the closed
+appearance in mode 1. Set it to 0 for melee only. The local check uses
+the weapon inventory. Other players depend on the updated server's
+`userInt3` flag. The existing cp_pluginDisable bit 29 disables all holsters.
+Set `cg_lmdStaffOnBack 1` for back placement or `cg_lmdStaffOnBack 0`
+for the hip. The menu offers only Hip and Back. Until you apply a choice,
+the default (-1) displays the position set by plugin bit 9. This only affects a
+single staff on Lugormod. Dual hilts stay on the hips. Models without a
+back attachment fall back to the hip.
 
 ## Lugormod on Windows
 
@@ -101,8 +278,9 @@ connecting. Restart the game to reload menu graphics and other cached assets.
 The menu supports the five reviewed packs in `codemp/client/cl_lugormod.inl`.
 The server cannot supply arbitrary paths or authorize new downloads. For a pack
 revision, inspect the new PK3 and update the version, size, SHA-512 and menu
-description in the next client release. The primary host is nexilo.org with
-lugormod.com as the fallback for a missing file. The tracker is pt.dogi.us.
+description in the next client release. The client fetches packs directly from
+`https://lugormod.com/launcher/downloads/` and ignores catalog URLs.
+The tracker is pt.dogi.us.
 
 ## HTTP pak downloads
 

@@ -3259,6 +3259,7 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 	if ( !cg.hyperspace ) {
 		profileStage = CG_ProfileBegin();
 		CG_BrushBrowserScene();
+		CG_BuilderScene();
 		CG_AddPacketEntities(qfalse);			// adter calcViewValues, so predicted player state is correct
 		CG_ProfileEnd(CGP_ENTITIES,profileStage);
 		profileStage = CG_ProfileBegin();

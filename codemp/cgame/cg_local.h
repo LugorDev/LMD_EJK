@@ -2214,6 +2214,7 @@ typedef struct cgs_s {
 	gameStateExtended_t	gameState;		// gamestate from server (CG_GetGameState)
 	qboolean		snapshotExtended;
 	qboolean shaderTraceAPI;
+	qboolean builderInputAPI;
 	qboolean		gameStateExtended;	// the engine gives the whole of it (cl_gameStateExtended)
 	glconfig_t		glconfig;			// rendering configuration
 	float			screenXScale;		// derived from glconfig
@@ -2402,7 +2403,45 @@ int CG_LastAttacker( void );
 int CG_LastWhisperer( void );
 void CG_LoadMenus(const char *menuFile);
 void CG_LogPrintf(fileHandle_t fileHandle, const char *fmt, ...); //chatlog
+void CG_LmdMenuInit(void);
+void CG_LmdCursor(void);
+typedef enum { LMD_PAGE, LMD_PREVIEW } lmdFooterLayout_t;
+typedef enum { LMD_NONE, LMD_BACK, LMD_RESUME } lmdFooterAction_t;
+lmdFooterAction_t CG_LmdFooter(lmdFooterLayout_t layout,qboolean draw);
+void CG_LmdPageFrame(const char *title);
+void CG_LmdButton(int x,int y,int w,const char *label);
+void CG_LmdHeading(int x,int y,const char *text);
+void CG_LmdLabel(int x,int y,int width,const char *text,const float *color);
+void CG_LmdReturn(void);
+qboolean CG_LmdSuspend(void);
+qboolean CG_PanelBack(void);
+qboolean CG_AchBack(void);
+qboolean CG_BrushBack(void);
+void CG_AchHudStart(float y);
+void CG_Panel_f(void);
+void CG_PanelCommand(void);
+void CG_PanelPrint(const char *s);
+void CG_PanelTell(const char *s);
+void CG_PanelReset(void);
+void CG_PanelClose(void);
+void CG_PanelDraw(void);
+void CG_BuilderScene(void);
+qboolean CG_BuilderBrush(int index,float yaw);
+qboolean CG_BuilderReplaces(const entityState_t *s);
+qboolean CG_PanelMouse(int x,int y);
+qboolean CG_PanelKey(int key,qboolean down);
+void CG_AchCommand(void);
+void CG_AchDraw(void);
+void CG_AchReset(void);
+void CG_AchClose(void);
+qboolean CG_AchMouse(int x,int y);
+qboolean CG_AchKey(int key,qboolean down);
 void CG_BrushBrowser_f(void);
+#define LMD_SHOW_FAVORITES 0
+void CG_PanelSaveBrush(const char *map,int id);
+void CG_BrushOpenPage(const char *map,int number);
+qboolean CG_BrushFullscreen(void);
+void CG_BrushPageDraw(void);
 void CG_BrushBrowserClose(void);
 qboolean CG_BrushBrowserKey(int key, qboolean down);
 qboolean CG_BrushBrowserMouse(int x, int y);
