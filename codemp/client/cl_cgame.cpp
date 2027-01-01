@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cl_cgame.c  -- client system interaction with client game
 #include "client.h"
+#include "qcommon/cm_public.h"
 #include "cl_cgameapi.h"
 #include "botlib/botlib.h"
 #include "FXExport.h"
@@ -494,7 +495,7 @@ qboolean CL_GetServerCommand( int serverCommandNumber ) {
 		{ //spew out the reliable command buffer
 			if (clc.reliableCommands[i][0])
 			{
-				Com_Printf("%i: %s\n", i, clc.reliableCommands[i]);
+				Com_Printf("Pending reliable command slot %i\n", i);
 			}
 			i++;
 		}
@@ -753,6 +754,7 @@ void CL_InitCGame( void ) {
 
 	// find the current mapname
 	info = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SERVERINFO ];
+	CM_SetRotatedPlayerBoxes(!strcmp(Info_ValueForKey(info, "sv_lmdHull"), "1"));
 	mapname = Info_ValueForKey( info, "mapname" );
 	Com_sprintf( cl.mapname, sizeof( cl.mapname ), "maps/%s.bsp", mapname );
 
