@@ -20,7 +20,7 @@ static const action_t actions[]={
 #define PANEL_COMMAND_GAP 1250
 #define ACTIONS ((int)ARRAY_LEN(actions))
 static const char *settings[]={"cg_achievementTracker","cg_achievementNotifications","cg_achievementSound","cg_lmdTimer","cg_shaderTrace","cg_lmdAlerts","cg_lmdGoalPosition","cg_lmdClockPosition","cg_lmdQuestHud","cg_lmdForceEffects"};
-static const char *labels[]={"Pinned goals","Unlock notices","Unlock sounds","Race timer","Shader trace","Credit, level and score alerts","Pinned goal position","Race timer position","Tracked quest HUD","Force power effects"};
+static const char *labels[]={"Pinned goals","Unlock notices","Unlock sounds","Race timer","Shader trace","Level, score and duel alerts","Pinned goal position","Race timer position","Tracked quest HUD","Force power effects"};
 static struct {
     qboolean open, capturing, waiting, running;
     qboolean fromEscape, suspended, runDetail, fromFavorite;
@@ -30,7 +30,7 @@ static struct {
     int replyDeadline, requestAt;
     int mask, count, selected, top, lines, pending, timeout;
     int start, best, finish, until;
-    int credits, level, notify, desired, score, stats[9];
+    int level, notify, desired, score, stats[9];
     int duelStart, duelEnd, duration, health, lost;
     qboolean inDuel, supported, gizmoRequested, walking, builderAssets;
     char change[80],query[MAX_QPATH];
@@ -240,15 +240,13 @@ void CG_PanelCommand(void) {
         // Argument 5 is reserved for the server stash status.
         int score=atoi(CG_Argv(6));
         if (atoi(CG_Argv(2))) {hub.notify=0;PlayerChanged();}
-        else if (level>hub.level || credits!=hub.credits || score>hub.score) {
+        else if (level>hub.level || score>hub.score) {
             if (level>hub.level) Com_sprintf(hub.change,sizeof(hub.change),"Level %d",level);
-            else if (score>hub.score) Com_sprintf(hub.change,sizeof(hub.change),"+%.0f score",(double)score-hub.score);
-            else Com_sprintf(hub.change,sizeof(hub.change),"%+.0f credits",(double)credits-hub.credits);
+            else Com_sprintf(hub.change,sizeof(hub.change),"+%.0f score",(double)score-hub.score);
             hub.notify=cg.time+3000;
         }
         hub.level=level;
         hub.score=score;
-        hub.credits=credits;
         for (int i=0;i<hub.count;i++) if (hub.chars[i].active) {
             hub.chars[i].credits=credits;
             hub.chars[i].level=level;
