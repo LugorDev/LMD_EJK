@@ -1,14 +1,19 @@
 // Wire modes match Lmd_Rescue.inc. No coordinates or names are accepted from commands.
 enum { R_OFF,R_CALL,R_WAIT,R_MARK,R_NEAR,R_DRAG,R_PULL,R_AID,R_RECEIVE,R_BLOCK,R_HIT,R_UP,R_SAVED,R_DEAD };
-static struct { int mode,peer,end,start,changed,expires,forced; qboolean hold; } rescue;
+static struct { int mode,peer,end,start,changed,expires,forced,retryAt,windowMs,holdMs; qboolean hold; } rescue;
 static void RescueReceive(void){
     int argc=trap->Cmd_Argc();
-    if(argc!=6 && ((argc!=7 && argc!=8) || strcmp(CG_Argv(6),"hold")))return;
+    if(argc!=6 && ((argc!=7 && argc!=8 && argc!=10) || strcmp(CG_Argv(6),"hold")))return;
     int mode=atoi(CG_Argv(2)),peer=atoi(CG_Argv(3));
     if(mode<0 || mode>R_DEAD || peer< -1 || peer>=MAX_CLIENTS)return;
     if(mode!=rescue.mode || peer!=rescue.peer)rescue.changed=cg.time;
     rescue.hold=argc>=7;
-    rescue.forced=argc==8?atoi(CG_Argv(7)):-1;
+    rescue.forced=argc>=8?atoi(CG_Argv(7)):-1;
+    // Servers predating res4 use the original fixed durations.
+    rescue.windowMs=argc==10?atoi(CG_Argv(8)):0;
+    rescue.holdMs=argc==10?atoi(CG_Argv(9)):0;
+    if(rescue.windowMs<=0)rescue.windowMs=20000;
+    if(rescue.holdMs<=0)rescue.holdMs=3000;
     rescue.mode=mode;rescue.peer=peer;
     rescue.end=atoi(CG_Argv(4));rescue.start=atoi(CG_Argv(5));
     rescue.expires=cg.time+1750;
@@ -30,16 +35,52 @@ static void RescueRing(float x,float y,float radius,float fill,vec4_t color){
     CG_FillRect(x-5*ratio,y-1.5f,10*ratio,3,color);
     CG_FillRect(x-1.5f*ratio,y-5,3*ratio,10,color);
 }
+// Retry a lost join-time capability message once per death. Only a
+// server response can offer a revive or supply a respawn deadline.
+static void RescueHandshake(void){
+    if(cg.snap->ps.pm_type!=PM_DEAD){rescue.retryAt=0;return;}
+    if(cg.demoPlayback || rescue.retryAt<0 || rescue.expires>cg.time ||
+       strcmp(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"lmdAch"),"1"))return;
+    if(!rescue.retryAt)rescue.retryAt=cg.time+650;
+    if(cg.time>=rescue.retryAt){
+        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1 res2 res3 res4");
+        rescue.retryAt=-1;
+    }
+}
+static const char *RescueRequestHint(int mode,int key){
+    const char *action=mode==R_CALL?"request revival":"cancel request";
+    if(key>=33 && key<=126)return va("Press [%c] to %s",key,action);
+    if(key<0)return "Bind +use to request revival";
+    return va("Press USE to %s",action);
+}
 static void RescueDraw(void){
     int mode=rescue.mode,id=rescue.peer;
-    if(!mode || rescue.expires<=cg.time || !cg_draw2D.integer || cg.showScores ||
+    if(!mode || rescue.expires<=cg.time || !cg_draw2D.integer || (cg.showScores && cg.snap->ps.pm_type!=PM_DEAD) ||
        (rescue.end && rescue.end<=cg.time) || cg.predictedPlayerState.pm_type==PM_INTERMISSION)return;
     int remain=Q_max(0,rescue.end-cg.time);
     qboolean aid=mode==R_AID || mode==R_RECEIVE;
-    float progress=aid?Com_Clamp(0,1,(cg.time-rescue.start)/3000.f):rescue.end?Com_Clamp(0,1,remain/20000.f):1;
+    float progress=aid?Com_Clamp(0,1,(cg.time-rescue.start)/(float)rescue.holdMs):rescue.end?Com_Clamp(0,1,remain/(float)rescue.windowMs):1;
     vec4_t teal={.28f,1,.81f,1},ice={.48f,.83f,1,1},red={1,.37f,.24f,1};
     vec4_t panel={.015f,.046f,.079f,.94f},line={.23f,.38f,.46f,.65f},paper={.83f,.92f,.98f,1};
     float *accent=aid || mode==R_UP || mode==R_SAVED?teal:mode==R_BLOCK || mode==R_HIT || remain<5000?red:ice;
+    // Leave the killer heading and player rows visible during a rescue.
+    if(cg.scoreBoardShowing && cg.snap->ps.pm_type==PM_DEAD &&
+       (mode==R_CALL || mode==R_WAIT || mode==R_RECEIVE || mode==R_PULL || mode==R_DEAD)){
+        int key=trap->Key_GetKey("+use");
+        if(key>='a' && key<='z')key-='a'-'A';
+        CG_FillRect(38,446,564,30,panel);
+        const char *action=mode==R_DEAD?(rescue.start<0?"Revival disabled on this server":"Revival unavailable for this death"):
+            mode==R_RECEIVE?"Being revived. Use to cancel":mode==R_PULL?"Being moved. Use to cancel":RescueRequestHint(mode,key);
+        Paint(48,450,.56f,paper,action);
+        if(mode!=R_DEAD){
+            Paint(263,450,.56f,accent,aid?va("Reviving %d%%",(int)(progress*100)):va("Rescue %.1fs",remain*.001f));
+            CG_FillRect(38,474,564*progress,2,accent);
+        }
+        const char *respawn=rescue.forced>0?va("Forced respawn in %.1fs",Q_max(0,rescue.forced-cg.time)*.001f):
+            rescue.forced==0?"Forced respawn off":"Attack to respawn";
+        Paint(590-CG_Text_WidthInt(respawn,.54f,FONT_MEDIUM),450,.54f,ice,respawn);
+        return;
+    }
     // The rescue window and the server's forced respawn deadline are independent.
     if(cg.snap->ps.pm_type==PM_DEAD && rescue.forced>=0){
         int left=Q_max(0,rescue.forced-cg.time);
@@ -50,7 +91,13 @@ static void RescueDraw(void){
         Paint(445-CG_Text_WidthInt(label,.52f,FONT_MEDIUM),y+3,.52f,
             rescue.forced && left<5000?red:ice,label);
     }
-    if(mode==R_DEAD)return;
+    if(mode==R_DEAD){
+        if(cg.snap->ps.pm_type==PM_DEAD){
+            CG_FillRect(185,391,270,24,panel);
+            Paint(195,394,.52f,ice,rescue.start<0?"Revival disabled on this server":"Revival unavailable for this death");
+        }
+        return;
+    }
     char name[64]="";
     if(id>=0 && cgs.clientinfo[id].infoValid){
         Q_strncpyz(name,cgs.clientinfo[id].name,sizeof(name));Q_CleanStr(name);
@@ -111,16 +158,12 @@ static void RescueDraw(void){
         if(mode==R_PULL)help=va("[%c] Stop being moved",key);
     }
     if(rescue.hold){
-        if(mode==R_NEAR)help=key>='A' && key<='Z'?va("Hold [%c] to help. Move to drag.",key):"Hold Use to help. Move to drag.";
+        if(mode==R_NEAR)help=key>='A' && key<='Z'?va("Hold [%c] to revive. Move to drag.",key):"Hold Use to revive. Move to drag.";
         if(mode==R_DRAG)help="Keep holding. Stop to revive.";
-        if(mode==R_AID)help="Keep holding. Move to drag.";
+        if(mode==R_AID)help="Hold Use to revive. Move to drag.";
+        if(mode==R_RECEIVE)help="Being revived. Press Use to cancel.";
     }
-    if(mode==R_CALL || mode==R_WAIT){
-        const char *action=mode==R_CALL?"request revival":"cancel request";
-        if(key>=33 && key<=126)help=va("Press [%c] to %s",key,action);
-        else if(key<0)help="Bind +use to request revival";
-        else help=va("Press USE to %s",action);
-    }
+    if(mode==R_CALL || mode==R_WAIT)help=RescueRequestHint(mode,key);
     Paint(229,y+25,.53f,paper,help);
     CG_FillRect(229,y+45,216,2,line);
     CG_FillRect(229,y+45,216*progress,2,accent);
