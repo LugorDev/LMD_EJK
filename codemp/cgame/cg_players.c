@@ -4387,6 +4387,33 @@ static qboolean CG_LightningDeflectionFrame(centity_t *cent, lerpFrame_t *lf, in
 	return qtrue;
 }
 
+// Only replace a draw that actually began with a visible staff on the back.
+// Keep the server animation and prediction untouched, including its duration.
+static int CG_LmdStaffDraw(centity_t *cent, clientInfo_t *ci)
+{
+	const entityState_t *es = &cent->currentState;
+	const int anim = es->torsoAnim;
+	if (cgs.serverMod != SVMOD_LMD || (anim != BOTH_S1_S7 && anim != BOTH_STAND1TO2) ||
+		es->eType != ET_PLAYER || es->weapon != WP_SABER || es->saberInFlight ||
+		!es->saberEntityNum || es->forceFrame || (es->eFlags & (EF_DEAD | EF_NODRAW)) ||
+		cent->localAnimIndex != 0 || cent->noLumbar || !cg_lmdHolsteredSabers.integer ||
+		(cp_pluginDisable.integer & JAPRO_PLUGIN_HOLSTEREDSABERS) ||
+		!CG_StaffBackPosition(qtrue, cg_lmdStaffOnBack.integer, cp_pluginDisable.integer) ||
+		ci->saber[1].model[0] || (ci->saber[0].type != SABER_STAFF && ci->saber[0].numBlades < 2) ||
+		!cg.snap || (es->number == cg.snap->ps.clientNum && !CG_LmdOwnsSaber(&cg.snap->ps)))
+		return anim;
+
+	const int reach = anim == BOTH_S1_S7 ? BOTH_S1_S7_NEW : BOTH_STAND1TO2_NEW;
+	const animation_t *clips = bgAllAnims[0].anims;
+	if (!clips || clips[reach].numFrames < 2 || clips[reach].frameLerp <= 0 ||
+		!clips[anim].numFrames || !clips[anim].frameLerp)
+		return anim;
+	if (cent->pe.torso.animationNumber != reach &&
+		(!cent->lmdStaffBackTime || cg.time < cent->lmdStaffBackTime || cg.time - cent->lmdStaffBackTime > 250))
+		return anim;
+	return reach;
+}
+
 static void CG_PlayerAnimation( centity_t *cent, int *legsOld, int *legs, float *legsBackLerp,
 						int *torsoOld, int *torso, float *torsoBackLerp ) {
 	clientInfo_t	*ci;
@@ -4446,7 +4473,14 @@ static void CG_PlayerAnimation( centity_t *cent, int *legsOld, int *legs, float 
 	// If this is not a vehicle, you may lerm the frame (since vehicles never have a torso anim). -AReis
 	if ( cent->currentState.NPC_class != CLASS_VEHICLE )
 	{
-		CG_RunLerpFrame( cent, ci, &cent->pe.torso, cent->currentState.torsoFlip, cent->currentState.torsoAnim, speedScale, qtrue );
+		int drawAnim = CG_LmdStaffDraw(cent, ci);
+		if (drawAnim != cent->currentState.torsoAnim) {
+			const animation_t *clips = bgAllAnims[0].anims;
+			const animation_t *base = &clips[cent->currentState.torsoAnim];
+			speedScale *= (float)clips[drawAnim].numFrames * clips[drawAnim].frameLerp /
+				(base->numFrames * abs(base->frameLerp));
+		}
+		CG_RunLerpFrame( cent, ci, &cent->pe.torso, cent->currentState.torsoFlip, drawAnim, speedScale, qtrue );
 
 		*torsoOld = cent->pe.torso.oldFrame;
 		*torso = cent->pe.torso.frame;
@@ -11112,7 +11146,7 @@ static qboolean CG_StaffHolsteredOnBack( clientInfo_t *ci, const char **why )
 
 static staffSwapPhase_t CG_StaffSwapPhaseReal( centity_t *cent, clientInfo_t *ci, const char **why, float *fracOut )
 {
-	int					anim = cent->currentState.torsoAnim;
+	int					anim = CG_LmdStaffDraw(cent, ci);
 	int					startFrame, endFrame, lowFrame, highFrame, g2Flags, cl;
 	float				frac, currentFrame, g2AnimSpeed;
 	qboolean			drawing;
@@ -11135,7 +11169,7 @@ static staffSwapPhase_t CG_StaffSwapPhaseReal( centity_t *cent, clientInfo_t *ci
 	else
 		drawing = qtrue;
 
-	if (!CG_StaffHolsteredOnBack( ci, why ))
+	if (cgs.serverMod != SVMOD_LMD && !CG_StaffHolsteredOnBack( ci, why ))
 		return STAFFSWAP_NONE;
 
 	if (anim == BOTH_S1_S7 || anim == BOTH_STAND1TO2)
@@ -11422,6 +11456,15 @@ static qboolean CG_HolsteredSaberVisible( centity_t *cent, clientInfo_t *ci, sta
 static staffSwapPhase_t CG_StaffSwapPhase( centity_t *cent, clientInfo_t *ci )
 {
 	if (cgs.serverMod == SVMOD_LMD) {
+		int draw = CG_LmdStaffDraw(cent, ci);
+		if (draw != cent->currentState.torsoAnim) {
+			// Weapon attachment runs before torso playback on the first frame.
+			if (cent->pe.torso.animationNumber != draw)
+				return STAFFSWAP_ONBACK;
+			const char *why;
+			float frac;
+			return CG_StaffSwapPhaseReal(cent, ci, &why, &frac);
+		}
 		// Reuse the empty-hand phase without triggering JA+ swap sounds.
 		if (CG_LmdClosedHolster(&cent->currentState, ci->saber,
 				CG_LmdClosedEnabled(cg_lmdHolsteredSabers.integer, cg_lmdHolsterClosedSaber.integer)) &&
@@ -11572,6 +11615,9 @@ void CG_DrawHolsteredSaber( centity_t *cent, int time, qhandle_t *gameModels, cl
 
 		newBolt = trap->G2API_AddBolt( cent->ghoul2, 0, cg_holsteredStaffBolt.string );
 		newBolt2 = -1;
+
+		if (newBolt != -1 && cgs.serverMod == SVMOD_LMD)
+			cent->lmdStaffBackTime = cg.time;
 
 		if (newBolt == -1)
 		{ //this model has no back tag, so fall back to the hip rather than showing nothing
@@ -15535,6 +15581,8 @@ void CG_ResetPlayerEntity( centity_t *cent, qboolean preserveAnimations )
 	qboolean preserveTorso = preserveAnimations && cent->pe.torso.animation &&
 		cent->pe.torso.animationNumber == cent->currentState.torsoAnim &&
 		cent->pe.torso.lastFlip == cent->currentState.torsoFlip;
+
+	if (!preserveAnimations) cent->lmdStaffBackTime = 0;
 
 	// Torso and legs share bone overrides, so retain their state together.
 	preserveLegs = preserveTorso = preserveLegs && preserveTorso;

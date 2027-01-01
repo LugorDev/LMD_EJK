@@ -258,7 +258,9 @@ Set `cg_lmdStaffOnBack 1` for back placement or `cg_lmdStaffOnBack 0`
 for the hip. The menu offers only Hip and Back. Until you apply a choice,
 the default (-1) displays the position set by plugin bit 9. This only affects a
 single staff on Lugormod. Dual hilts stay on the hips. Models without a
-back attachment fall back to the hip.
+back attachment fall back to the hip. When a staff is drawn from the back,
+LugormodJK uses the shoulder reach if the installed animation pack provides
+it. Otherwise it keeps the standard draw.
 
 ## Lugormod on Windows
 
