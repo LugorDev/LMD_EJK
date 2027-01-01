@@ -174,7 +174,7 @@ void CG_Panel_f(void) {
     // The automatic hello can be dropped alongside connection traffic.
     // Reannounce only on demand so we don't block team selection at join.
     if (!hub.supported) {
-        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1 res2");
+        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1 res2 res3");
         hub.requestAt=cg.time+PANEL_COMMAND_GAP;
     }
 }
@@ -1017,7 +1017,7 @@ static void PanelRequestFrame(void) {
         }
         hub.retried=qtrue;
         hub.replyDeadline=0;
-        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1 res2");
+        trap->SendClientCommand("ach hello 1 panel1 dlg1 res1 res2 res3");
         hub.requestAt=cg.time+PANEL_COMMAND_GAP;
     } else if (cg.time>=hub.requestAt) {
         hub.lastRequest=cg.time;
@@ -1068,8 +1068,9 @@ void CG_PanelDraw(void) {
         }
     }
     if (!hub.open) {
-        if (trap->Key_GetCatcher() || cg.showScores || cg.scoreBoardShowing) return;
-        RescueDraw();
+        if (trap->Key_GetCatcher() || cg.showScores) return;
+        if (!cg.scoreBoardShowing || cg.snap->ps.pm_type==PM_DEAD) RescueDraw();
+        if (cg.scoreBoardShowing) return;
         if (cg_lmdQuestHud.integer && page.tracked>0 && page.tracked<=page.questCount && cg_draw2D.integer) {
             mission_t *q=&page.quests[page.tracked-1];
             if (q->state==1 && q->stage<q->steps) {

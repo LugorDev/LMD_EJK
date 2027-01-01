@@ -1,13 +1,14 @@
 // Wire modes match Lmd_Rescue.inc. No coordinates or names are accepted from commands.
-enum { R_OFF,R_CALL,R_WAIT,R_MARK,R_NEAR,R_DRAG,R_PULL,R_AID,R_RECEIVE,R_BLOCK,R_HIT,R_UP,R_SAVED };
-static struct { int mode,peer,end,start,changed,expires; qboolean hold; } rescue;
+enum { R_OFF,R_CALL,R_WAIT,R_MARK,R_NEAR,R_DRAG,R_PULL,R_AID,R_RECEIVE,R_BLOCK,R_HIT,R_UP,R_SAVED,R_DEAD };
+static struct { int mode,peer,end,start,changed,expires,forced; qboolean hold; } rescue;
 static void RescueReceive(void){
     int argc=trap->Cmd_Argc();
-    if(argc!=6 && (argc!=7 || strcmp(CG_Argv(6),"hold")))return;
+    if(argc!=6 && ((argc!=7 && argc!=8) || strcmp(CG_Argv(6),"hold")))return;
     int mode=atoi(CG_Argv(2)),peer=atoi(CG_Argv(3));
-    if(mode<0 || mode>R_SAVED || peer< -1 || peer>=MAX_CLIENTS)return;
+    if(mode<0 || mode>R_DEAD || peer< -1 || peer>=MAX_CLIENTS)return;
     if(mode!=rescue.mode || peer!=rescue.peer)rescue.changed=cg.time;
-    rescue.hold=argc==7;
+    rescue.hold=argc>=7;
+    rescue.forced=argc==8?atoi(CG_Argv(7)):-1;
     rescue.mode=mode;rescue.peer=peer;
     rescue.end=atoi(CG_Argv(4));rescue.start=atoi(CG_Argv(5));
     rescue.expires=cg.time+1750;
@@ -39,6 +40,17 @@ static void RescueDraw(void){
     vec4_t teal={.28f,1,.81f,1},ice={.48f,.83f,1,1},red={1,.37f,.24f,1};
     vec4_t panel={.015f,.046f,.079f,.94f},line={.23f,.38f,.46f,.65f},paper={.83f,.92f,.98f,1};
     float *accent=aid || mode==R_UP || mode==R_SAVED?teal:mode==R_BLOCK || mode==R_HIT || remain<5000?red:ice;
+    // The rescue window and the server's forced respawn deadline are independent.
+    if(cg.snap->ps.pm_type==PM_DEAD && rescue.forced>=0){
+        int left=Q_max(0,rescue.forced-cg.time);
+        int y=mode==R_DEAD?416:421;
+        const char *label=rescue.forced?va("Forced respawn in %.1fs",left*.001f):"Forced respawn off";
+        CG_FillRect(185,y,270,24,panel);
+        Paint(195,y+3,.52f,paper,"Attack to respawn");
+        Paint(445-CG_Text_WidthInt(label,.52f,FONT_MEDIUM),y+3,.52f,
+            rescue.forced && left<5000?red:ice,label);
+    }
+    if(mode==R_DEAD)return;
     char name[64]="";
     if(id>=0 && cgs.clientinfo[id].infoValid){
         Q_strncpyz(name,cgs.clientinfo[id].name,sizeof(name));Q_CleanStr(name);
@@ -72,7 +84,7 @@ static void RescueDraw(void){
         "","Tap Use to drag    /    Hold Use to revive","Tap Use to let go","Use to stop being moved",
         "Hold Use and stay still","Stay still while your ally helps","Move the body to clear ground","Took damage. Hold Use to try again","Back on your feet","Your teammate is back in action"};
     float in=Com_Clamp(0,1,(cg.time-rescue.changed)/180.f);
-    int y=366+(int)(5*(1-in)*(1-in));
+    int y=362+(int)(5*(1-in)*(1-in));
     CG_FillRect(185,y,270,53,panel);
     CG_FillRect(185,y,2,53,accent);
     CG_FillRect(185,y,270,1,line);
@@ -83,7 +95,8 @@ static void RescueDraw(void){
         if(x+CG_Text_WidthInt(name,.51f,FONT_MEDIUM)<407)Paint(x,y+6,.51f,paper,name);
     }
     if(rescue.end){
-        const char *clock=aid?va("%d%%",(int)(progress*100)):va("%.1fs",remain*.001f);
+        const char *clock=aid?va("%d%%",(int)(progress*100)):
+            (mode==R_CALL || mode==R_WAIT)?va("Rescue %.1fs",remain*.001f):va("%.1fs",remain*.001f);
         Paint(446-CG_Text_WidthInt(clock,.58f,FONT_MEDIUM),y+5,.58f,accent,clock);
     }
     const char *help=hint[mode];
@@ -101,6 +114,12 @@ static void RescueDraw(void){
         if(mode==R_NEAR)help=key>='A' && key<='Z'?va("Hold [%c] to help. Move to drag.",key):"Hold Use to help. Move to drag.";
         if(mode==R_DRAG)help="Keep holding. Stop to revive.";
         if(mode==R_AID)help="Keep holding. Move to drag.";
+    }
+    if(mode==R_CALL || mode==R_WAIT){
+        const char *action=mode==R_CALL?"request revival":"cancel request";
+        if(key>=33 && key<=126)help=va("Press [%c] to %s",key,action);
+        else if(key<0)help="Bind +use to request revival";
+        else help=va("Press USE to %s",action);
     }
     Paint(229,y+25,.53f,paper,help);
     CG_FillRect(229,y+45,216,2,line);
