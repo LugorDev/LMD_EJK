@@ -50,6 +50,44 @@ static qboolean CG_LmdClosedEnabled(int mode, int legacy)
 	return (qboolean)(mode == 2 || (mode == 1 && legacy));
 }
 
+// The shoulder clips share a frame range. Negative frameLerp plays the return.
+static int CG_LmdStaffClip(int anim, int closed, int showClosed, int onBack)
+{
+    if (!onBack) return anim;
+    switch (anim) {
+    case BOTH_S1_S7: return BOTH_S1_S7_NEW;
+    case BOTH_STAND1TO2: return BOTH_STAND1TO2_NEW;
+    case BOTH_S7_S1: return closed == 2 && showClosed ? BOTH_S7_S1_NEW : anim;
+    case BOTH_STAND2TO1: return closed == 2 && showClosed ? BOTH_STAND2TO1_NEW : anim;
+    case TORSO_DROPWEAP1: return closed == 2 && showClosed ? anim : BOTH_S7_S1_NEW;
+    default: return anim;
+    }
+}
+
+// Some Lugormod servers send only the closed bit when a stationary staff shuts down.
+// Start once on a witnessed transition and never mask combat or interaction poses.
+enum { LMD_STAFF_CLOSE_MS = 400 };
+static int CG_StaffIdleClose(int anim, int closed, int now, int *held, int *start)
+{
+    if (closed != 2) {
+        *held = now;
+        *start = 0;
+        return 0;
+    }
+    if (*held && now >= *held && now - *held <= 250)
+        *start = now;
+    *held = 0;
+    if (anim != BOTH_STAND1 && anim != BOTH_STAND9 && anim != BOTH_STAND2 &&
+        anim != BOTH_SABERSTAFF_STANCE && anim != BOTH_SABERFAST_STANCE && anim != BOTH_SABERSLOW_STANCE)
+        *start = 0;
+    return *start && now >= *start && now - *start < LMD_STAFF_CLOSE_MS;
+}
+
+static int CG_StaffReturning(int anim)
+{
+    return anim == BOTH_S7_S1_NEW || anim == BOTH_STAND2TO1_NEW;
+}
+
 static qboolean CG_LmdOwnsSaber(const playerState_t *ps)
 {
 	return (qboolean)((ps->stats[STAT_WEAPONS] & (1 << WP_SABER)) != 0);

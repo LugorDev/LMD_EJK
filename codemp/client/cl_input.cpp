@@ -795,9 +795,7 @@ void IN_Button0Down(void)
 {
 	if ( cl.radialMenuActive ) {
 		if ( !radialMenuAttackDown ) {
-			if ( cl.radialMenuPage > 0 ) {
-				cl.radialMenuPage--;
-			}
+			cl.radialMenuPage = (cl.radialMenuPage + RADIAL_MENU_PAGE_COUNT - 1) % RADIAL_MENU_PAGE_COUNT;
 			radialMenuAttackDown = qtrue;
 		}
 		return;
@@ -842,9 +840,7 @@ void IN_Button6Up(void) {IN_KeyUp(&in_buttons[6]);}
 void IN_Button7Down(void) {
 	if ( cl.radialMenuActive ) {
 		if ( !radialMenuAltAttackDown ) {
-			if ( cl.radialMenuPage < RADIAL_MENU_PAGE_COUNT - 1 ) {
-				cl.radialMenuPage++;
-			}
+			cl.radialMenuPage = (cl.radialMenuPage + 1) % RADIAL_MENU_PAGE_COUNT;
 			radialMenuAltAttackDown = qtrue;
 		}
 		return;

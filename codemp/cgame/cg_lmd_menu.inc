@@ -151,7 +151,7 @@ static void SelectAction(int index);
 qboolean CG_PanelBack(void) {
     if (!hub.open || hub.suspended) return qfalse;
     trap->Key_SetCatcher(trap->Key_GetCatcher()|KEYCATCH_CGAME);
-    if (StudioBack() || CatalogBack()) return qtrue;
+    if (InspectBack() || StudioBack() || CatalogBack()) return qtrue;
     if((hub.selected==10 || Page("sskills")) && hub.pending){hub.pending=0;return qtrue;}
     if(page.itemPick){page.itemPick=qfalse;hub.waiting=hub.capturing=qfalse;hub.lines=0;return qtrue;}
     if(page.playerPick){page.playerPick=0;return qtrue;}

@@ -636,6 +636,7 @@ typedef struct centity_s {
 
 	qboolean		saberWasInFlight;
 	int             lmdStaffBackTime;
+	int             lmdStaffHeldTime, lmdStaffCloseTime;
 
 	float			smoothYaw;
 

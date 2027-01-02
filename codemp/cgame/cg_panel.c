@@ -47,7 +47,7 @@ static struct {
     struct { char name[64],prof[48],path[256],pin[24]; int first,filter,top; } resume[4];
     int character;
     char profileName[64];
-    int points,nextCost,refund,skillLevel,skillLimit,profileSlot;
+    int points,nextCost,refund,skillLevel,skillLimit,profileSlot,inspectTarget;
     struct { char name[64], prof[48]; int active,level,credits; } chars[3];
 } hub;
 static vec4_t bg={.02f,.04f,.16f,.86f},card={.02f,.04f,.32f,.55f};
@@ -69,7 +69,16 @@ static void SelectAction(int index);
 static qboolean CatalogBack(void);
 #include "cg_dashboard.inc"
 static qboolean StudioBack(void);
+static void Request(const char *cmd);
+static qboolean InspectBack(void);
 #include "cg_lmd_menu.inc"
+#include "cg_inspect.inc"
+static qboolean InspectBack(void) {
+    if(!inspection.open)return qfalse;
+    InspectClose();
+    SelectAction(3);
+    return qtrue;
+}
 #include "cg_lmd_inventory.inc"
 #include "cg_lmd_special.inc"
 #include "cg_builder.inc"
@@ -95,6 +104,8 @@ static void PlayerChanged(void) {
     if(hub.open && (InventoryPage() || Page("skills") || Page("!journal") || Page("!trade"))) CG_PanelClose();
 }
 void CG_PanelClose(void) {
+    InspectClose();
+    hub.inspectTarget=0;
     RememberPlayerPage();
     if (cgs.builderInputAPI) trap->SetBuilderInput(qfalse);
     if (hub.open && Page("funcs")) CG_BrushBrowserClose();
@@ -157,6 +168,16 @@ void CG_Panel_f(void) {
     hub.desired=-1;
     char page[40];
     Q_strncpyz(page,funcs?"Brush browser":CG_Argv(1),sizeof(page));
+    qboolean inspect=!Q_stricmp(CG_Argv(0),"inspect");
+    int inspectSlot=-1;
+    if(inspect) {
+        if(*page && (!Decimal(page) || strlen(page)>3)) {trap->Print("Usage: /inspect [player number]\n");return;}
+        inspectSlot=*page?atoi(page):CG_CrosshairPlayer();
+        if(inspectSlot<0 || inspectSlot>=MAX_CLIENTS || !cgs.clientinfo[inspectSlot].infoValid) {
+            trap->Print("Aim at a player or use /inspect <player number>.\n");return;
+        }
+        Q_strncpyz(page,"Profiles",sizeof(page));
+    }
     if (!Q_stricmp(page,"sskills")) Q_strncpyz(page,"Special skills",sizeof(page));
     if (!Q_stricmp(page,"funcs")) Q_strncpyz(page,"Brush browser",sizeof(page));
     hub.fromEscape=!Q_stricmp(page,"__escape");
@@ -165,6 +186,8 @@ void CG_Panel_f(void) {
     if (!Q_stricmp(page,"Faction")) Q_strncpyz(page,"Manage faction",sizeof(page));
     Q_strncpyz(hub.query,CG_Argv(builder || funcs?1:2),sizeof(hub.query));
     hub.brushNumber=atoi(CG_Argv(funcs?2:3));
+    hub.inspectTarget=inspectSlot+1;
+    if(inspect)Q_strncpyz(hub.profileName,cgs.clientinfo[inspectSlot].name,sizeof(hub.profileName));
     for (int i=0;i<ACTIONS;i++)
         if (!Q_stricmp(page,actions[i].title)) hub.desired=i;
     hub.requestOpen=qtrue;
@@ -183,6 +206,7 @@ void CG_PanelCommand(void) {
     Q_strncpyz(op,CG_Argv(1),sizeof(op));
     if (cg.demoPlayback || strcmp(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO),"lmdAch"),"1")) return;
     hub.supported=qtrue;
+    if(!strcmp(op,"inspect") || !strcmp(op,"medals")){InspectReceive(op);return;}
     if(!strcmp(op,"rescue")){RescueReceive();return;}
     if(!strcmp(op,"markers")){MarkerReceive();return;}
     PageCommand(op);
@@ -239,6 +263,9 @@ void CG_PanelCommand(void) {
             if (!required || (required&hub.mask)) SelectAction(hub.desired);
             else if (required==32) trap->Print("Builder mode requires SpawnString permission.\n");
         }
+        if(hub.desired==3 && hub.inspectTarget>0 && hub.inspectTarget<=MAX_CLIENTS &&
+           !strcmp(hub.profileName,cgs.clientinfo[hub.inspectTarget-1].name))InspectOpen(hub.inspectTarget-1);
+        hub.inspectTarget=0;
         hub.desired=0;
         hub.query[0]=0;
     } else if (!strcmp(op,"hud") && trap->Cmd_Argc()==7) {
@@ -386,6 +413,7 @@ static void Request(const char *cmd) {
     } else SendPanelRequest(cmd);
 }
 qboolean CG_PanelMouse(int x,int y) {
+    if(inspection.open && inspection.drag){InspectRotate(x);return qtrue;}
     if (!hub.open || hub.suspended || hub.walking) return qfalse;
     cgs.cursorX=Com_Clamp(0,639,cgs.cursorX+x);
     cgs.cursorY=Com_Clamp(0,479,cgs.cursorY+y);
@@ -784,6 +812,7 @@ static qboolean SkillCard(qboolean draw) {
 qboolean CG_PanelKey(int key,qboolean down) {
     if (!hub.open || hub.suspended || hub.walking) return qfalse;
     if (down && (key==A_ESCAPE || key==A_MOUSE2)) return CG_PanelBack();
+    if(inspection.open)return InspectKey(key,down);
     if (InBuilder()) return BuilderKey(key,down);
     if (Page("funcs") && (CG_BrushFullscreen() || key!=A_MOUSE1 || !down)) {
         if (!CG_BrushFullscreen() && cgs.cursorX<206 && (key==A_MWHEELUP || key==A_MWHEELDOWN)) return qtrue;
@@ -974,11 +1003,9 @@ qboolean CG_PanelKey(int key,qboolean down) {
             int row=hub.top+((int)cgs.cursorY-124)/19;
             if (row<hub.lines) {
                 int slot=atoi(hub.output[row]);
-                hub.pending=1;
                 if (slot<0 || slot>=MAX_CLIENTS || !cgs.clientinfo[slot].infoValid) { SelectAction(3);return qtrue; }
-                hub.profileSlot=slot;
-                Q_strncpyz(hub.profileName,cgs.clientinfo[slot].name,sizeof(hub.profileName));
-                Request(va("ach player %d",slot));
+                hub.pending=0;
+                InspectOpen(slot);
             }
         } else if (hub.selected==ACTIONS-1) {
             for (int i=0;i<(int)ARRAY_LEN(settings);i++) if (Hit(215,120+i*29,371,27))
@@ -1103,6 +1130,7 @@ void CG_PanelDraw(void) {
         }
         return;
     }
+    if(inspection.open){InspectDraw();return;}
     JournalFrame();
     if (*hub.readLater && cg.time>=hub.lastRequest+PANEL_COMMAND_GAP) {
         SendPanelRequest(hub.readLater);
@@ -1273,7 +1301,7 @@ void CG_PanelDraw(void) {
             Paint(165,426,.47f,muted,"Click a marked skill. Select Skills to return to the root.");
         else Paint(165,426,.47f,muted,!strcmp(actions[hub.selected].cmd,"hiruns list")?
             "Click a run to see times. Select HiRuns to return.":hub.selected==3?
-            "Click a player for AP. Select Profiles to return.":va("/%s   |   Scroll to read",actions[hub.selected].cmd));
+            "Click a player to inspect their medals and gear.":va("/%s   |   Scroll to read",actions[hub.selected].cmd));
     }
     trap->R_SetColor(NULL);
     CG_LmdCursor();
