@@ -320,7 +320,7 @@ static void CG_UserInfoList_f(void)
 					Com_Printf(S_COLOR_MAGENTA "(Purple) ");
 					break;
 				case SABER_RGB:
-					Com_Printf(S_COLOR_WHITE "[%.0f %.0f %.0f] " S_COLOR_CYAN "(RGB) "); //todo: parse RGB col, ci->rgb1[0], ci->rgb1[1], ci->rgb1[2]or
+					Com_Printf(S_COLOR_WHITE "[%.0f %.0f %.0f] " S_COLOR_CYAN "(RGB) ", ci->rgb1[0], ci->rgb1[1], ci->rgb1[2]);
 					break;
 				case SABER_FLAME1:
 					Com_Printf(S_COLOR_WHITE "[%.0f %.0f %.0f] " S_COLOR_CYAN "(Flame #1) ", ci->rgb1[0], ci->rgb1[1], ci->rgb1[2]);
@@ -363,7 +363,7 @@ static void CG_UserInfoList_f(void)
 					Com_Printf(S_COLOR_MAGENTA "(Purple) ");
 					break;
 				case SABER_RGB:
-					Com_Printf(S_COLOR_WHITE "[%.0f %.0f %.0f] " S_COLOR_CYAN "(RGB) "); //todo: parse RGB col, ci->rgb1[0], ci->rgb1[1], ci->rgb1[2]or
+					Com_Printf(S_COLOR_WHITE "[%.0f %.0f %.0f] " S_COLOR_CYAN "(RGB) ", ci->rgb2[0], ci->rgb2[1], ci->rgb2[2]);
 					break;
 				case SABER_FLAME1:
 					Com_Printf(S_COLOR_WHITE "[%.0f %.0f %.0f] " S_COLOR_CYAN "(Flame #1) ", ci->rgb2[0], ci->rgb2[1], ci->rgb2[2]);

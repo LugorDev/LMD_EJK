@@ -6839,18 +6839,19 @@ static QINLINE void ParseRGBSaber( char *str, vec3_t c ) {
 
 #define PLUGIN_NO_BLACKSABERS ((cgs.serverMod < SVMOD_JAPLUS || (cp_pluginDisable.integer & JAPRO_PLUGIN_BLACKSABERSDISABLE)))
 static QINLINE int ClampSaberColor(int color) {
+	const int supportsRGB = cgs.serverMod >= SVMOD_JAPLUS || (cgs.serverMod == SVMOD_LMD && color == SABER_RGB);
 	if (color >= NUM_SABER_COLORS)
 		color = color % NUM_SABER_COLORS; //cap it to highest 'valid' color?
 
 	if (color == SABER_BLACK)
 		return (PLUGIN_NO_BLACKSABERS || cg_noRGBSabers.integer) ? SABER_ORANGE : SABER_BLACK;
 
-	if (color > SABER_PURPLE && (cg_noRGBSabers.integer || cgs.serverMod < SVMOD_JAPLUS)) {
+	if (color > SABER_PURPLE && (cg_noRGBSabers.integer || !supportsRGB)) {
 		if (disco.integer)
 			color = Q_irand(0, 5);
-		else if (color >= SABER_RGB && cg_noRGBSabers.integer > 1 && cgs.serverMod >= SVMOD_JAPLUS)
+		else if (color >= SABER_RGB && cg_noRGBSabers.integer > 1 && supportsRGB)
 			color = SABER_RGB;
-		else if (color > SABER_PURPLE && (cg_noRGBSabers.integer || cgs.serverMod < SVMOD_JAPLUS))
+		else
 			color -= SABER_RGB; //roll over to a normal base color?
 	}
 
