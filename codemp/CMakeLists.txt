@@ -43,9 +43,16 @@ endif()
 
 # Set default values if not defined
 if(NOT DEFINED JOF_VERSION_STRING)
-    # Local build: find latest release tag and append "dev"
+    # Ignore inherited EternalJK tags outside LugormodJK's release family.
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/versionfile/jofversion.h.in" _version_header)
+    foreach(_part MAJOR MINOR)
+        if(NOT _version_header MATCHES "JOF_VERSION_${_part}[ \t]+\"([0-9]+)\"")
+            message(FATAL_ERROR "Missing JOF_VERSION_${_part} in jofversion.h.in")
+        endif()
+        set(_version_${_part} "${CMAKE_MATCH_1}")
+    endforeach()
     execute_process(
-        COMMAND git tag --list --sort=-version:refname
+        COMMAND git tag --list "${_version_MAJOR}.${_version_MINOR}.*" --sort=-version:refname
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         OUTPUT_VARIABLE _all_tags
         OUTPUT_STRIP_TRAILING_WHITESPACE
