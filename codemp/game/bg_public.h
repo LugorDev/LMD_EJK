@@ -789,6 +789,10 @@ typedef enum {
 	STAT_WJTIME
 } statIndex_t;
 
+// Lugormod repurposes stat 14 for Jet Trooper cooldowns (0x5JDR).
+#define LMD_JET_TIMERS 14
+#define LMD_HAS_JET_TIMERS(ps) (((ps)->stats[LMD_JET_TIMERS] & 0xf000) == 0x5000)
+
 
 // playerState_t->persistant[] indexes
 // these fields are the only part of playerState_t that isn't

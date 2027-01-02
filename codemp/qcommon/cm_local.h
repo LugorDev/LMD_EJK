@@ -201,7 +201,17 @@ typedef struct traceWork_s { //rwwRMG - modified
 	bool			startout;
 	bool			getout;
 
+    // World box axes expressed in brush coordinates, scaled by half-size.
+    const vec3_t *boxAxes;
 } traceWork_t;
+
+inline float CM_BoxPlaneOffset(const traceWork_t *tw, const float *normal, int signs) {
+    if (!tw->boxAxes)
+        return DotProduct(tw->offsets[signs], normal);
+    return -(fabsf(DotProduct(tw->boxAxes[0], normal)) +
+             fabsf(DotProduct(tw->boxAxes[1], normal)) +
+             fabsf(DotProduct(tw->boxAxes[2], normal)));
+}
 
 typedef struct leafList_s {
 	int		count;

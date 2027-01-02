@@ -23,6 +23,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cm_local.h"
 
+static bool rotatedPlayerBoxes;
+void CM_SetRotatedPlayerBoxes(bool enabled) {
+    rotatedPlayerBoxes = enabled;
+}
+
 // always use bbox vs. bbox collision and never capsule vs. bbox or vice versa
 //#define ALWAYS_BBOX_VS_BBOX
 // always use capsule vs. capsule collision and never capsule vs. bbox or vice versa
@@ -129,6 +134,8 @@ POSITION TESTING
 CM_TestBoxInBrush
 ================
 */
+static bool CM_BoxCornerPlanes(traceWork_t *tw, const cbrush_t *brush, cplane_t *winner);
+
 void CM_TestBoxInBrush( traceWork_t *tw, trace_t &trace, cbrush_t *brush ) {
 	int			i;
 	cplane_t	*plane;
@@ -186,7 +193,7 @@ void CM_TestBoxInBrush( traceWork_t *tw, trace_t &trace, cbrush_t *brush ) {
 			plane = side->plane;
 
 			// adjust the plane distance appropriately for mins/maxs
-			dist = plane->dist - DotProduct( tw->offsets[ plane->signbits ], plane->normal );
+			dist = plane->dist - CM_BoxPlaneOffset(tw, plane->normal, plane->signbits);
 
 			d1 = DotProduct( tw->start, plane->normal ) - dist;
 
@@ -196,6 +203,8 @@ void CM_TestBoxInBrush( traceWork_t *tw, trace_t &trace, cbrush_t *brush ) {
 			}
 		}
 	}
+
+	if (tw->boxAxes && brush->numsides == 6 && !CM_BoxCornerPlanes(tw, brush, nullptr)) return;
 
 	// inside this brush
 	trace.startsolid = trace.allsolid = qtrue;
@@ -462,7 +471,7 @@ bool CM_PlaneCollision(traceWork_t *tw, cbrushside_t *side)
 	cplane_t		*plane = side->plane;
 
 	// adjust the plane distance appropriately for mins/maxs
-	dist = plane->dist - DotProduct( tw->offsets[ plane->signbits ], plane->normal );
+	dist = plane->dist - CM_BoxPlaneOffset(tw, plane->normal, plane->signbits);
 
 	d1 = DotProduct( tw->start, plane->normal ) - dist;
 	d2 = DotProduct( tw->end, plane->normal ) - dist;
@@ -529,6 +538,54 @@ bool CM_PlaneCollision(traceWork_t *tw, cbrushside_t *side)
 	return(true);
 }
 
+// For a rectangular brush, its own six planes are only three of the
+// separating axes. Also clip against the player axes and edge cross
+// products so the expanded face planes don't fill empty corner space.
+static bool CM_BoxCornerPlanes(traceWork_t *tw, const cbrush_t *brush, cplane_t *winner) {
+    for (int i = 0; i < 3; ++i) {
+        for (int j = -1; j < 3; ++j) {
+            vec3_t normal;
+            if (j < 0) {
+                VectorCopy(tw->boxAxes[i], normal);
+            } else {
+                vec3_t edge = {};
+                edge[j] = 1;
+                CrossProduct(tw->boxAxes[i], edge, normal);
+            }
+            // Axial directions already have brush planes.
+            if ((!normal[0] + !normal[1] + !normal[2]) >= 2 || VectorNormalize(normal) < 1e-5f)
+                continue;
+            for (int sign = 0; sign < 2; ++sign) {
+                cplane_t plane = {};
+                int dominant = 0;
+                for (int k = 0; k < 3; ++k) {
+                    const float n = sign ? -normal[k] : normal[k];
+                    plane.normal[k] = n;
+                    plane.dist += n * brush->bounds[n > 0][k];
+                    if (n < 0) plane.signbits |= 1 << k;
+                    if (fabsf(n) > fabsf(plane.normal[dominant])) dominant = k;
+                }
+                plane.type = PLANE_NON_AXIAL;
+                if (!winner) {
+                    if (DotProduct(tw->start, plane.normal) +
+                        CM_BoxPlaneOffset(tw, plane.normal, plane.signbits) > plane.dist)
+                        return false;
+                    continue;
+                }
+                cbrushside_t side = {};
+                side.plane = &plane;
+                if (!CM_PlaneCollision(tw, &side)) return false;
+                if (tw->clipplane == &plane) {
+                    *winner = plane;
+                    tw->clipplane = winner;
+                    tw->leadside = &brush->sides[2 * dominant + (plane.normal[dominant] > 0)];
+                }
+            }
+        }
+    }
+    return true;
+}
+
 /*
 ================
 CM_TraceThroughBrush
@@ -581,6 +638,9 @@ void CM_TraceThroughBrush( traceWork_t *tw, trace_t &trace, cbrush_t *brush, boo
 	}
 
 	//
+    cplane_t cornerPlane;
+    if (tw->boxAxes && brush->numsides == 6 && !CM_BoxCornerPlanes(tw, brush, &cornerPlane)) return;
+
 	// all planes have been checked, and the trace was not
 	// completely outside the brush
 	//
@@ -1218,7 +1278,7 @@ CM_Trace
 */
 void CM_Trace( trace_t *trace, const vec3_t start, const vec3_t end,
 						  const vec3_t mins, const vec3_t maxs,
-						  clipHandle_t model, const vec3_t origin, int brushmask, int capsule, sphere_t *sphere, const char **shader = nullptr ) {
+						  clipHandle_t model, const vec3_t origin, int brushmask, int capsule, sphere_t *sphere, const char **shader = nullptr, const vec3_t *boxAxes = nullptr ) {
 	int			i;
 	traceWork_t	tw;
 	vec3_t		offset;
@@ -1262,6 +1322,16 @@ void CM_Trace( trace_t *trace, const vec3_t start, const vec3_t end,
 		tw.start[i] = start[i] + offset[i];
 		tw.end[i] = end[i] + offset[i];
 	}
+
+    // Only the broad phase uses the enclosing local AABB. Face tests
+    // project the original oriented box onto each individual normal.
+    tw.boxAxes = boxAxes;
+    if (boxAxes) {
+        for (i = 0; i < 3; ++i) {
+            tw.size[1][i] = fabsf(boxAxes[0][i]) + fabsf(boxAxes[1][i]) + fabsf(boxAxes[2][i]);
+            tw.size[0][i] = -tw.size[1][i];
+        }
+    }
 
 	// if a sphere is already specified
 	if ( sphere ) {
@@ -1533,14 +1603,23 @@ static void CM_TransformedTraceInternal( trace_t *trace, const vec3_t start, con
 	sphere.halfheight = halfheight;
 	t = halfheight - sphere.radius;
 
-	if (rotated) {
-		// rotation on trace line (start-end) instead of rotating the bmodel
-		// NOTE: This is still incorrect for bounding boxes because the actual bounding
-		//		 box that is swept through the model is not rotated. We cannot rotate
-		//		 the bounding box or the bmodel because that would make all the brush
-		//		 bevels invalid.
-		//		 However this is correct for capsules since a capsule itself is rotated too.
-		CreateRotationMatrix(angles, matrix);
+    vec3_t boxAxes[3];
+    const bool orientBox = rotated && rotatedPlayerBoxes && !capsule &&
+        model > 0 && model < BOX_MODEL_HANDLE && (brushmask & CONTENTS_PLAYERCLIP) &&
+        (symetricSize[1][0] || symetricSize[1][1] || symetricSize[1][2]);
+    if (rotated) {
+        CreateRotationMatrix(angles, matrix);
+        if (orientBox) {
+            // Transform all three half-axes with the center path. Preserve
+            // exact right angles for brushes whose origins are far away.
+            for (int local = 0; local < 3; ++local) {
+                for (int world = 0; world < 3; ++world) {
+                    if (fabsf(matrix[local][world]) < 1e-6f)
+                        matrix[local][world] = 0;
+                    boxAxes[world][local] = matrix[local][world] * symetricSize[1][world];
+                }
+            }
+        }
 		RotatePoint(start_l, matrix);
 		RotatePoint(end_l, matrix);
 		// rotated sphere offset for capsule
@@ -1553,7 +1632,7 @@ static void CM_TransformedTraceInternal( trace_t *trace, const vec3_t start, con
 	}
 
 	// sweep the box through the model
-	CM_Trace( trace, start_l, end_l, symetricSize[0], symetricSize[1], model, origin, brushmask, capsule, &sphere, shader );
+	CM_Trace( trace, start_l, end_l, symetricSize[0], symetricSize[1], model, origin, brushmask, capsule, &sphere, shader, orientBox ? boxAxes : nullptr );
 
 	// if the bmodel was rotated and there was a collision
 	if ( rotated && trace->fraction != 1.0 ) {

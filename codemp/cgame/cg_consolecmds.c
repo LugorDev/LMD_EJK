@@ -2881,6 +2881,8 @@ static consoleCommand_t	commands[] = {
 	{ "-scores",					CG_ScoresUp_f },
 	{ "briefing",					CG_SiegeBriefing_f },
 	{ "clientlist",					CG_ClientList_f },
+	{ "lmdmenu", CG_Panel_f },
+	{ "builder", CG_Panel_f },
 	{ "funcs", CG_BrushBrowser_f },
 	{ "forcenext",					CG_NextForcePower_f },
 	{ "forceprev",					CG_PrevForcePower_f },

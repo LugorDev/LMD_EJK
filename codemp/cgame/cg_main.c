@@ -3302,6 +3302,7 @@ Ghoul2 Insert End
 	cgDC.Assets.qhSmallFont  = trap->R_RegisterFont("ocr_a");
 	cgDC.Assets.qhMediumFont = trap->R_RegisterFont("ergoec");
 	cgDC.Assets.qhBigFont = cgDC.Assets.qhMediumFont;
+	CG_LmdMenuInit();
 
 	memset( &cgs, 0, sizeof( cgs ) );
 	CG_DialogueReset();
@@ -3457,6 +3458,8 @@ Ghoul2 Insert End
 		cgs.snapshotExtended = (qboolean)(!strcmp(extended, "1") && trap->GetSnapshotExtended);
 		trap->Cvar_VariableStringBuffer("cl_shaderTraceAPI", extended, sizeof(extended));
 		cgs.shaderTraceAPI = (qboolean)(!strcmp(extended, "1") && trap->TraceShader);
+		trap->Cvar_VariableStringBuffer("cl_lmdBuilderInputAPI", extended, sizeof(extended));
+		cgs.builderInputAPI = (qboolean)(!strcmp(extended, "1") && trap->SetBuilderInput);
 	}
 	CG_GetGameState();
 
@@ -3627,6 +3630,8 @@ Called before every level change or subsystem restart
 */
 void CG_Shutdown( void )
 {
+	CG_PanelReset();
+	CG_AchReset();
 	CG_BrushBrowserClose();
 	CG_RuntimeProfileShutdown();
 	trap->Cvar_Set("cl_destructionSelected", "0");

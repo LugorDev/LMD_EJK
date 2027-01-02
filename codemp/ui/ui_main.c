@@ -1962,6 +1962,110 @@ qboolean Load_Menu(int handle) {
 	return qfalse;
 }
 
+// Keep the retail menu's localized labels, shaders and actions. Its original
+// three columns share the top of the profile with a fourth holster panel.
+static void UI_LayoutSaberProfile(menuDef_t *menu, qboolean inGame) {
+	static const char *colors[] = { "blue", "green", "orange", "purple", "yellow", "red", "black" };
+	for (int i = 0; i < menu->itemCount; i++) {
+		itemDef_t *item = menu->items[i];
+		const char *name = item->window.name;
+		rectDef_t *r = &item->window.rectClient;
+		if (!name) continue;
+
+		if (!Q_stricmp(name, "colorbut2")) {
+			r->x = inGame ? 15 : 332;
+			r->w = 126;
+			if (inGame) {
+				r->y = 217;
+				item->textscale = .7f;
+			}
+		}
+		for (int j = 0; j < ARRAY_LEN(colors); j++) {
+			qboolean second = !Q_stricmp(name, va("%sicon2", colors[j]));
+			if (second || !Q_stricmp(name, va("%sicon", colors[j]))) {
+				r->x = inGame ? 15 + j * 24 : 332 + j * 21;
+				r->w = r->h = inGame ? 19 : 20;
+				if (inGame) r->y = second ? 231 : 197;
+				break;
+			}
+		}
+		if (inGame) continue;
+		if (!Q_stricmp(name, "box1") || !Q_stricmpn(name, "box3", 4)) {
+			r->x = !Q_stricmp(name, "box1") ? -5 : 310;
+			r->w = 170;
+		} else if (!Q_stricmpn(name, "typebut", 7) || !Q_stricmp(name, "color_title")) {
+			r->x = !Q_stricmp(name, "color_title") ? 332 : 18;
+			r->w = 125;
+			if (item->iMenuFont == 3) item->textscale = .75f;
+		} else if (!Q_stricmpn(name, "hiltbut", 7) || !Q_stricmp(name, "hilttype")) {
+			r->x = 160;
+			r->w = 152;
+			if (item->textalignment == ITEM_ALIGN_CENTER) item->textalignx = 76;
+		}
+	}
+}
+
+static void UI_AddHolsterControls(const char *name, qboolean inGame) {
+	static const char *cvars[] = { "ui_lmdHolsterMode", "ui_lmdStaffPosition" };
+	static const char *choices[][3] = {
+		{ "Off", "Melee only", "Melee + closed" },
+		{ "Hip", "Back" }
+	};
+	menuDef_t *menu = Menus_FindByName(name);
+	if (!menu || menu->itemCount + 4 > MAX_MENUITEMS || Menu_FindItemByName(menu, cvars[0]))
+		return;
+	itemDef_t *title = Menu_FindItemByName(menu, inGame ? "bladecolortitle" : "color_title");
+	itemDef_t *frame = Menu_FindItemByName(menu, "box1");
+	if (!title || (!inGame && !frame)) return;
+	itemDef_t *items = (itemDef_t *)UI_Alloc(sizeof(*items) * 4);
+	multiDef_t *options = (multiDef_t *)UI_Alloc(sizeof(*options) * 2);
+	if (!items || !options) return;
+
+	UI_LayoutSaberProfile(menu, inGame);
+	if (!inGame) {
+		items[0] = *frame;
+		items[0].window.name = "holsterFrame";
+		items[0].window.rectClient.x = 475;
+		menu->items[menu->itemCount++] = &items[0];
+	}
+	items[1] = *title;
+	items[1].window.name = "holsterTitle";
+	items[1].window.rectClient.x = inGame ? 200 : 497;
+	items[1].text = "HOLSTER";
+	items[1].descText = "Saber holsters on Lugormod";
+	menu->items[menu->itemCount++] = &items[1];
+
+	for (int i = 0; i < 2; i++) {
+		itemDef_t *value = &items[i + 2];
+		multiDef_t *multi = &options[i];
+		Item_Init(value);
+		value->parent = menu;
+		value->window.name = value->cvar = cvars[i];
+		value->window.flags |= WINDOW_VISIBLE;
+		value->window.rectClient.x = items[1].window.rectClient.x;
+		value->window.rectClient.y = (inGame ? 197 : 132) + i * 20;
+		value->window.rectClient.w = inGame ? 180 : 126;
+		value->window.rectClient.h = 19;
+		value->type = ITEM_TYPE_MULTI;
+		value->text = i ? "Staff:" : "Saber:";
+		value->textscale = 1.f;
+		value->iMenuFont = 4;
+		value->window.foreColor[0] = value->window.foreColor[1] = .65f;
+		value->window.foreColor[2] = value->window.foreColor[3] = 1;
+		value->descText = i ? "Lugormod staff position" : "When to holster your saber on Lugormod";
+		value->action = "play sound/interface/button1.wav ;";
+		memset(multi, 0, sizeof(*multi));
+		multi->count = i ? 2 : 3;
+		for (int j = 0; j < multi->count; j++) {
+			multi->cvarList[j] = choices[i][j];
+			multi->cvarValue[j] = j;
+		}
+		value->typeData.multi = multi;
+		menu->items[menu->itemCount++] = value;
+	}
+	Menu_PostParse(menu);
+}
+
 void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	pc_token_t token;
 	int handle;
@@ -2006,6 +2110,8 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 
 	trap->PC_FreeSource( handle );
 
+	UI_AddHolsterControls("saberMenu", qfalse);
+	UI_AddHolsterControls("ingame_saber", qtrue);
 	trap->PC_RemoveAllGlobalDefines ( );
 }
 
@@ -7126,6 +7232,17 @@ static void UI_SetBotButton ( void )
 
 	server = trap->Cvar_VariableValue( "sv_running" );
 
+	// Voice Chat and local Add Bot already share the fourth slot.
+	menu = Menu_GetFocused();
+	if (menu) {
+		char info[MAX_INFO_STRING];
+		trap->GetConfigString(CS_SERVERINFO, info, sizeof(info));
+		qboolean enabled = !strcmp(Info_ValueForKey(info, "lmdAch"), "1");
+		qboolean occupied = server || (gameType >= 6 && gameType <= 8);
+		Menu_ShowItemByName(menu, "lmdTop", enabled && !occupied);
+		Menu_ShowItemByName(menu, "lmdBelow", enabled && occupied);
+	}
+
 	// If in siege or a client, don't show add bot button
 	if ((gameType==GT_SIEGE) || (server==0))	// If it's not siege, don't worry about it
 	{
@@ -7687,6 +7804,12 @@ saber_colors_t TranslateSaberColor( const char *name );
 
 static void UI_UpdateSaberCvars ( void )
 {
+	int mode = (int)trap->Cvar_VariableValue("ui_lmdHolsterMode");
+	int staff = (int)trap->Cvar_VariableValue("ui_lmdStaffPosition");
+	trap->Cvar_SetValue("cg_lmdHolsteredSabers", Com_Clamp(0, 2, mode));
+	trap->Cvar_SetValue("cg_lmdStaffOnBack", Com_Clamp(0, 1, staff));
+	trap->Cvar_Set("cg_lmdHolsterClosedSaber", "0");
+
 	saber_colors_t colorI;
 
 	if ( !Q_stricmpn( UI_Cvar_VariableString( "ui_saber_color" ), "rgb", 3 ) )
@@ -7782,9 +7905,9 @@ static void UI_SetSaberBoxesandHilts (void)
 
 	if(item)
 	{
-		item->window.rect.x = 418;
+		item->window.rect.x = item->window.rectClient.x;
 		item->window.rect.y = 126;
-		item->window.rect.w = 219;
+		item->window.rect.w = item->window.rectClient.w;
 		item->window.rect.h = 44;
 	}
 
@@ -7792,9 +7915,9 @@ static void UI_SetSaberBoxesandHilts (void)
 
 	if(item)
 	{
-		item->window.rect.x = 418;
+		item->window.rect.x = item->window.rectClient.x;
 		item->window.rect.y = 170;
-		item->window.rect.w = 219;
+		item->window.rect.w = item->window.rectClient.w;
 		item->window.rect.h = 60;
 	}
 }
@@ -7985,6 +8108,19 @@ const char *SaberColorToString( saber_colors_t color );
 
 static void UI_GetSaberCvars ( void )
 {
+	int mode = (int)trap->Cvar_VariableValue("cg_lmdHolsteredSabers");
+	int staff = (int)trap->Cvar_VariableValue("cg_lmdStaffOnBack");
+	if (mode == 1 && trap->Cvar_VariableValue("cg_lmdHolsterClosedSaber"))
+		mode = 2;
+	trap->Cvar_SetValue("ui_lmdHolsterMode", Com_Clamp(0, 2, mode));
+	// Show the effective position for legacy configs until Apply saves it.
+	if (staff < 0) {
+		char plugins[32];
+		trap->Cvar_VariableStringBuffer("cp_pluginDisable", plugins, sizeof(plugins));
+		staff = !(atoi(plugins) & JAPRO_PLUGIN_HOLSTEREDSABER);
+	}
+	trap->Cvar_SetValue("ui_lmdStaffPosition", staff != 0);
+
 	char color[MAX_COSMETIC_LENGTH * 2];
 
 //	trap->Cvar_Set ( "ui_saber_type", UI_Cvar_VariableString ( "g_saber_type" ) );
@@ -9084,6 +9220,11 @@ static void UI_RunMenuScript(char **args)
 					trap->Cmd_ExecuteText( EXEC_APPEND, va("siegeclass \"%s\"\n", bgSiegeClasses[g_UIGloballySelectedSiegeClass].name) );
 				}
 			}
+		}
+		else if (!Q_stricmp(name, "openLmdPanel"))
+		{
+			UI_SetActiveMenu(UIMENU_NONE);
+			trap->Cmd_ExecuteText(EXEC_APPEND, "lmdmenu __escape\n");
 		}
 		else if (Q_stricmp(name, "setBotButton") == 0)
 		{
@@ -13613,6 +13754,13 @@ void UI_Init( qboolean inGameLoad ) {
 	Init_Display(&uiInfo.uiDC);
 
 	UI_RegisterCvars();
+	// The profile can open before cgame has registered its archived defaults.
+	trap->Cvar_Register(NULL, "cg_lmdHolsteredSabers", "1", CVAR_ARCHIVE);
+	trap->Cvar_Register(NULL, "cg_lmdHolsterClosedSaber", "0", CVAR_ARCHIVE);
+	trap->Cvar_Register(NULL, "cg_lmdStaffOnBack", "-1", CVAR_ARCHIVE);
+	trap->Cvar_Register(NULL, "ui_lmdHolsterMode", "1", CVAR_TEMP);
+	trap->Cvar_Register(NULL, "ui_lmdStaffPosition", "0", CVAR_TEMP);
+
 	trap->Cvar_Register(NULL, "ui_lazyPlayerSpecies", "1", CVAR_ARCHIVE);
 	lazySpecies = trap->Cvar_VariableValue("ui_lazyPlayerSpecies") != 0;
 	// A rank change belongs to the connection that sent it; the server resends

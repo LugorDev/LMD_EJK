@@ -8,7 +8,7 @@
 #define CG_DLG_MAX_CHOICES 12
 #define CG_DLG_VISIBLE_CHOICES 5
 #define CG_DLG_SPEAKER_SIZE 64
-#define CG_DLG_TEXT_SIZE 512
+#define CG_DLG_TEXT_SIZE 1024
 #define CG_DLG_CHOICE_SIZE 160
 #define CG_DLG_BODY_SCALE 0.60f
 #define CG_DLG_CHOICE_SCALE 0.55f
@@ -19,7 +19,11 @@
 #define CG_DLG_SPEAKER_SCALE 0.60f
 
 typedef struct {
-	qboolean active;
+	qboolean active,terminal;
+    int page, pages;
+    char wrapped[CG_DLG_TEXT_SIZE*2];
+    int starts[CG_DLG_TEXT_SIZE];
+    int lines;
 	unsigned int serial;
 	char speaker[CG_DLG_SPEAKER_SIZE];
 	char text[CG_DLG_TEXT_SIZE];
@@ -37,6 +41,53 @@ typedef struct {
 
 static cgDialogueState_t s_dialogue;
 
+// A single retry covers base JKA's command flood window. The server consumes
+// a serial before firing its first target, including when a target opens a menu.
+static struct {unsigned serial;int choice,at;} terminalRetry;
+static void TerminalSend(unsigned serial,int choice) {
+    trap->SendClientCommand(va("dialogueresponse %u %d",serial,choice));
+    terminalRetry.serial=serial;
+    terminalRetry.choice=choice;
+    terminalRetry.at=cg.time+1350;
+}
+static void TerminalDecode(const char *in,char *out,int size) {
+    const char *digits="0123456789abcdef";
+    int n=0;
+    while(in[0] && in[1] && n<size-1){
+        const char *a=strchr(digits,in[0]),*b=strchr(digits,in[1]);
+        if(!a || !b)break;
+        unsigned char c=(unsigned char)((a-digits)*16+(b-digits));
+        if(c=='\\' && in[2]=='6' && in[3]=='e'){c='\n';in+=2;}
+        out[n++]=(c<32 && c!='\n')?' ':c;
+        in+=2;
+    }
+    out[n]=0;
+}
+static void TerminalWrap(void) {
+    // Pack word-wrapped lines once when the terminal opens.
+    int written=0;
+    const char *p=s_dialogue.text;
+    while(*p && s_dialogue.lines<CG_DLG_TEXT_SIZE){
+        while(*p==' ')p++;
+        if(!*p)break;
+        char *line=s_dialogue.wrapped+written;
+        s_dialogue.starts[s_dialogue.lines++]=written;
+        int n=0,space=-1;
+        while(p[n] && p[n]!='\n'){
+            line[n]=p[n];line[n+1]=0;
+            if(p[n]==' ')space=n;
+            if(n && CG_Text_Width(line,CG_DLG_BODY_SCALE,FONT_MEDIUM)>600){
+                if(space>0)n=space;
+                break;
+            }
+            n++;
+        }
+        line[n]=0;written+=n+1;
+        p+=n;
+        if(*p=='\n')p++;
+    }
+    s_dialogue.pages=Q_max(1,(s_dialogue.lines+4)/5);
+}
 static void CG_DialogueDecodeText( const char *in, char *out, size_t outSize ) {
 	size_t used = 0;
 	while ( *in && used + 1 < outSize ) {
@@ -51,12 +102,15 @@ static void CG_DialogueDecodeText( const char *in, char *out, size_t outSize ) {
 }
 
 static void CG_DialogueCloseLocal( void ) {
-	CG_DialogueReset();
-	trap->Key_SetCatcher( trap->Key_GetCatcher() & ~KEYCATCH_CGAME );
+	unsigned retry=terminalRetry.serial;
+    CG_DialogueReset();
+    terminalRetry.serial=retry;
+    trap->Key_SetCatcher( trap->Key_GetCatcher() & ~KEYCATCH_CGAME );
 	if ( cgs.eventHandling == CGAME_EVENT_DIALOGUE ) CG_EventHandling( CGAME_EVENT_NONE );
 }
 
 void CG_DialogueReset( void ) {
+    terminalRetry.serial=0;
 	if ( s_dialogue.soundPlaying ) {
 		trap->S_MuteSound( s_dialogue.soundEntityNum, CG_DLG_SOUND_CHANNEL );
 	}
@@ -79,25 +133,43 @@ void CG_DialogueServerCommand( void ) {
 	if ( !Q_stricmp( action, "begin" ) ) {
 		CG_DialogueReset();
 		s_dialogue.serial = serial;
+        s_dialogue.terminal = trap->Cmd_Argc()==6 && !strcmp(CG_Argv(5),"lmd");
+        if(s_dialogue.terminal){
+            // Argument 3 is the in-world crosshair prompt, not a dialogue title.
+            TerminalDecode(CG_Argv(4),s_dialogue.text,sizeof(s_dialogue.text));
+            return;
+        }
 		CG_DialogueDecodeText( CG_Argv( 3 ), s_dialogue.speaker, sizeof( s_dialogue.speaker ) );
 		CG_DialogueDecodeText( CG_Argv( 4 ), s_dialogue.text, sizeof( s_dialogue.text ) );
-	} else if ( !Q_stricmp( action, "choice" ) ) {
+	} else if (!Q_stricmp(action,"more") && s_dialogue.terminal && serial==s_dialogue.serial && !s_dialogue.active) {
+        int n=(int)strlen(s_dialogue.text);
+        TerminalDecode(CG_Argv(3),s_dialogue.text+n,sizeof(s_dialogue.text)-n);
+    } else if ( !Q_stricmp( action, "choice" ) ) {
 		int index;
 		if ( serial != s_dialogue.serial ) return;
 		index = atoi( CG_Argv( 3 ) );
 		if ( index < 0 || index >= CG_DLG_MAX_CHOICES ) return;
-		CG_DialogueDecodeText( CG_Argv( 4 ), s_dialogue.choices[index], sizeof( s_dialogue.choices[index] ) );
+		if(s_dialogue.terminal) TerminalDecode(CG_Argv(4),s_dialogue.choices[index],sizeof(s_dialogue.choices[index]));
+        else CG_DialogueDecodeText( CG_Argv( 4 ), s_dialogue.choices[index], sizeof( s_dialogue.choices[index] ) );
 		if ( index >= s_dialogue.numChoices ) s_dialogue.numChoices = index + 1;
 	} else if ( !Q_stricmp( action, "show" ) ) {
 		char sound[MAX_QPATH];
 		if ( serial != s_dialogue.serial || !s_dialogue.numChoices || s_dialogue.active ) return;
 		Q_strncpyz( sound, CG_Argv( 3 ), sizeof( sound ) );
-		s_dialogue.active = qtrue;
+		if(s_dialogue.terminal) {
+            if(cg.demoPlayback){CG_DialogueReset();return;}
+            TerminalWrap();
+        }
+        s_dialogue.active = qtrue;
 		s_dialogue.selected = 0;
 		s_dialogue.openTime = cg.time;
 		cgs.cursorX = SCREEN_WIDTH * 0.5f;
 		cgs.cursorY = SCREEN_HEIGHT - ( s_dialogue.numChoices * 25.0f + 22.0f ) + 34.0f;
-		CG_EventHandling( CGAME_EVENT_DIALOGUE );
+		if(s_dialogue.terminal){
+            float height=CG_Text_Height("Ag",CG_DLG_CHOICE_SCALE,FONT_MEDIUM)+11.0f;
+            cgs.cursorY=SCREEN_HEIGHT-(s_dialogue.numChoices-.5f)*height-5.5f;
+        }
+        CG_EventHandling( CGAME_EVENT_DIALOGUE );
 		trap->Key_SetCatcher( trap->Key_GetCatcher() | KEYCATCH_CGAME );
 		// The optional path keeps older servers' silent show commands valid.
 		if ( sound[0] ) {
@@ -111,28 +183,36 @@ void CG_DialogueServerCommand( void ) {
 			}
 		}
 	} else if ( !Q_stricmp( action, "stop" ) ) {
-		if ( serial == s_dialogue.serial ) CG_DialogueCloseLocal();
+		if(serial==terminalRetry.serial)terminalRetry.serial=0;
+        if ( serial == s_dialogue.serial && s_dialogue.active ) CG_DialogueCloseLocal();
 	}
 }
 
 static void CG_DialogueSubmit( int selection ) {
 	if ( !s_dialogue.active ) return;
-	if ( s_dialogue.awaitingResponse && cg.time - s_dialogue.responseTime < 1000 ) return;
+	if ( s_dialogue.awaitingResponse && cg.time - s_dialogue.responseTime < (s_dialogue.terminal?2800:1000) ) return;
 	s_dialogue.awaitingResponse = qtrue;
 	s_dialogue.responseTime = cg.time;
-	trap->SendClientCommand( va( "dialogueresponse %u %d", s_dialogue.serial, selection ) );
+	if(s_dialogue.terminal) TerminalSend(s_dialogue.serial,selection);
+    else trap->SendClientCommand( va( "dialogueresponse %u %d", s_dialogue.serial, selection ) );
 }
 
 void CG_DialogueCancel( void ) {
 	if ( !s_dialogue.active ) return;
-	trap->SendClientCommand( va( "dialogueresponse %u -1", s_dialogue.serial ) );
+	if(s_dialogue.terminal) TerminalSend(s_dialogue.serial,-1);
+    else trap->SendClientCommand( va( "dialogueresponse %u -1", s_dialogue.serial ) );
 	CG_DialogueCloseLocal();
 }
 
 qboolean CG_DialogueKeyEvent( int key ) {
 	if ( !s_dialogue.active ) return qfalse;
 
-	if ( key == A_ESCAPE ) {
+	if(s_dialogue.terminal && (key==A_PAGE_UP || key==A_PAGE_DOWN)){
+        s_dialogue.page=(int)Com_Clamp(0,s_dialogue.pages-1,s_dialogue.page+(key==A_PAGE_UP?-1:1));
+        return qtrue;
+    }
+    if ( key == A_ESCAPE || (s_dialogue.terminal && (key==A_MOUSE2 ||
+         (key==A_MOUSE1 && cgs.cursorX>541 && cgs.cursorY<31)))) {
 		CG_DialogueCancel();
 		return qtrue;
 	}
@@ -251,6 +331,16 @@ static void CG_DialogueFitText( const char *text, char *out, size_t outSize, flo
 	}
 }
 
+qboolean CG_TerminalFrame(void){
+    if(terminalRetry.serial && cg.time>=terminalRetry.at){
+        if(!cg.demoPlayback && cg.time-terminalRetry.at<3000)
+            trap->SendClientCommand(va("dialogueresponse %u %d",terminalRetry.serial,terminalRetry.choice));
+        terminalRetry.serial=0;
+    }
+    if(s_dialogue.terminal && s_dialogue.active && (cg.time<s_dialogue.openTime || cg.time-s_dialogue.openTime>=91000))
+        CG_DialogueCloseLocal();
+    return s_dialogue.active && s_dialogue.terminal;
+}
 void CG_DialogueDraw( void ) {
 	vec4_t backdrop = { 0.004f, 0.007f, 0.012f, 0.94f };
 	vec4_t divider = { 0.06f, 0.30f, 0.43f, 0.88f };
@@ -279,7 +369,7 @@ void CG_DialogueDraw( void ) {
 	int i, visibleRows, firstChoice, lastChoice;
 
 	if ( !s_dialogue.active ) return;
-	visibleRows = Q_min( s_dialogue.numChoices, CG_DLG_VISIBLE_CHOICES );
+	visibleRows = Q_min( s_dialogue.numChoices, s_dialogue.terminal?6:CG_DLG_VISIBLE_CHOICES );
 	firstChoice = 0;
 	if ( s_dialogue.selected >= visibleRows ) firstChoice = s_dialogue.selected - visibleRows + 1;
 	if ( firstChoice > s_dialogue.numChoices - visibleRows ) firstChoice = s_dialogue.numChoices - visibleRows;
@@ -290,7 +380,7 @@ void CG_DialogueDraw( void ) {
 	railY = speakerY + speakerHeight * 0.5f;
 	bodyY = speakerY + speakerHeight + 8.0f;
 	bodyLineHeight = CG_Text_Height( "Ag", CG_DLG_BODY_SCALE, FONT_MEDIUM ) + 3.0f;
-	topBarHeight = bodyY + bodyLineHeight * 3.0f + 7.0f;
+	topBarHeight = bodyY + bodyLineHeight * (s_dialogue.terminal?Com_Clamp(2,5,s_dialogue.lines):3) + 7.0f;
 	choiceTextHeight = CG_Text_Height( "Ag", CG_DLG_CHOICE_SCALE, FONT_MEDIUM );
 	choiceFrameHeight = choiceTextHeight + 8.0f;
 	rowHeight = choiceFrameHeight + 3.0f;
@@ -332,7 +422,15 @@ void CG_DialogueDraw( void ) {
 		CG_Text_Paint( 320.0f - speakerWidth * 0.5f, speakerY, CG_DLG_SPEAKER_SCALE, speakerColor,
 			speakerLabel, 0, 0, ITEM_TEXTSTYLE_OUTLINED, FONT_SMALL );
 	}
-	CG_DialoguePaintCenteredWrapped( s_dialogue.text, 320.0f, bodyY, 604, CG_DLG_BODY_SCALE,
+	if(s_dialogue.terminal){
+        CG_Text_Paint(552,8,.55f,speakerColor,"Esc   Close",0,0,ITEM_TEXTSTYLE_SHADOWED,FONT_MEDIUM);
+        if(s_dialogue.pages>1) CG_Text_Paint(12,8,.53f,speakerColor,va("PgUp/Dn   %d/%d",s_dialogue.page+1,s_dialogue.pages),0,0,ITEM_TEXTSTYLE_SHADOWED,FONT_MEDIUM);
+        for(int j=0;j<5 && j+s_dialogue.page*5<s_dialogue.lines;j++){
+            const char *line=s_dialogue.wrapped+s_dialogue.starts[j+s_dialogue.page*5];
+            CG_Text_Paint(320-CG_Text_Width(line,CG_DLG_BODY_SCALE,FONT_MEDIUM)*.5f,bodyY+j*bodyLineHeight,
+                CG_DLG_BODY_SCALE,dialogueColor,line,0,0,ITEM_TEXTSTYLE_SHADOWED,FONT_MEDIUM);
+        }
+    } else CG_DialoguePaintCenteredWrapped( s_dialogue.text, 320.0f, bodyY, 604, CG_DLG_BODY_SCALE,
 		dialogueColor, 3 );
 
 	y = bottomY + 12.0f;
@@ -363,7 +461,8 @@ void CG_DialogueDraw( void ) {
 		y += rowHeight;
 	}
 
-	if ( cgs.media.selectCursor ) {
+	if (s_dialogue.terminal) CG_LmdCursor();
+    else if ( cgs.media.selectCursor ) {
 		trap->R_SetColor( NULL );
 		CG_DrawPic( cgs.cursorX - 8, cgs.cursorY - 8, 16, 16, cgs.media.selectCursor );
 	}

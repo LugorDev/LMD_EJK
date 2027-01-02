@@ -11193,6 +11193,10 @@ if (pm->ps->duelInProgress)
 			else
 #endif
 			addTime = weaponData[pm->ps->weapon].fireTime;
+#ifdef _CGAME
+			if (cgs.serverMod == SVMOD_LMD && (LMD_HAS_JET_TIMERS(pm->ps) || pm->ps->stats[LMD_JET_TIMERS] == 0x6000) && pm->ps->weapon == WP_BRYAR_PISTOL)
+				addTime = 250;
+#endif
 			if ( pm->gametype == GT_SIEGE && pm->ps->weapon == WP_DET_PACK )
 				addTime *= 2;
 		}
@@ -14672,6 +14676,13 @@ void PmoveSingle (pmove_t *pmove) {
 	}
 	// In certain situations, we may want to control which attack buttons are pressed and what kind of functionality
 	//	is attached to them
+#ifdef _CGAME
+	if (cgs.serverMod == SVMOD_LMD && pm->ps->stats[LMD_JET_TIMERS] == 0x6000 && pm->ps->weapon == WP_BRYAR_PISTOL)
+		pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
+	if (cgs.serverMod == SVMOD_LMD && LMD_HAS_JET_TIMERS(pm->ps) && !pm->ps->m_iVehicleNum &&
+		(pm->ps->weapon == WP_BRYAR_PISTOL || pm->ps->weapon == WP_ROCKET_LAUNCHER))
+		pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
+#endif
 	PM_AdjustAttackStates( pm );
 
 	// clear the respawned flag if attack and use are cleared

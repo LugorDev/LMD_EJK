@@ -37,6 +37,19 @@ int main()
 	es.eType = ET_PLAYER;
 	es.weapon = WP_MELEE;
 	ps.stats[STAT_LMD_PROFESSION] = 3;
+	ps.stats[STAT_WEAPONS] = 1 << WP_MELEE;
+	CHECK(!CG_LmdMeleeHolster(&es, &ps));
+	ps.stats[STAT_WEAPONS] |= 1 << WP_SABER;
+	CHECK(CG_StaffBackPosition(qtrue, 1, JAPRO_PLUGIN_HOLSTEREDSABER));
+	CHECK(!CG_StaffBackPosition(qtrue, 0, 0));
+	CHECK(CG_StaffBackPosition(qtrue, -1, 0));
+	CHECK(!CG_StaffBackPosition(qtrue, -1, JAPRO_PLUGIN_HOLSTEREDSABER));
+	CHECK(!CG_StaffBackPosition(qfalse, 1, JAPRO_PLUGIN_HOLSTEREDSABER));
+	CHECK(CG_StaffBackPosition(qfalse, 0, 0));
+	CHECK(!CG_LmdClosedEnabled(0, 1));
+	CHECK(!CG_LmdClosedEnabled(1, 0));
+	CHECK(CG_LmdClosedEnabled(1, 1));
+	CHECK(CG_LmdClosedEnabled(2, 0));
 	CHECK(CG_LmdMeleeHolster(&es, &ps));
 	es.weapon = WP_SABER;
 	es.saberHolstered = 2;
@@ -67,6 +80,7 @@ int main()
 	es.weapon = WP_MELEE;
 	ps.stats[STAT_LMD_PROFESSION] = 4;
 	CHECK(!CG_LmdMeleeHolster(&es, &ps));
+	ps.stats[STAT_WEAPONS] = 0;
 	es.number = 1;
 	CHECK(!CG_LmdMeleeHolster(&es, &ps));
 	es.userInt3 = 1;

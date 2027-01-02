@@ -1767,6 +1767,7 @@ static void CG_Print_f( void ) {
 	}
 
 	CG_CheckSVStringEdRef( strEd, arg );
+	CG_PanelPrint(strEd);
 	trap->Print( "%s", strEd );
 
 	if ((cg_logChat.integer & JAPRO_CHATLOG_ENABLE) && (cg_logChat.integer & JAPRO_CHATLOG_PRINT))
@@ -1824,6 +1825,7 @@ static void CG_Chat_f( void ) {
 				trap->S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
 			}
 
+			if (isPrivate) CG_PanelTell(text);
 			CG_ChatBox_AddString(text, isPrivate);
 			Q_strncpyz(cg.lastChatMsg, text, sizeof(cg.lastChatMsg));
 		}
@@ -1869,6 +1871,7 @@ static void CG_Chat_f( void ) {
 			(!cg_teamChatsOnly.integer || cg.pmOnlyChat) ) {
 			Com_sprintf( text, sizeof( text ), "%s" S_COLOR_WHITE "<%s> ^%s%s", name, loc, color, message );
 			CG_RemoveChatEscapeChar( text );
+			if (isPrivate) CG_PanelTell(text);
 			CG_ChatBox_AddString( text, isPrivate );
 		}
 		else if ( !Q_stricmp( cmd, "ltchat" ) ) {
@@ -2105,6 +2108,8 @@ Cmd_Argc() / Cmd_Argv()
 static void CG_ServerCommand( void ) {
 	const char		*cmd = CG_Argv( 0 );
 	serverCommand_t	*command = NULL;
+	if (!Q_stricmp(cmd,"lmdpanel")) { CG_PanelCommand(); return; }
+	if (!Q_stricmp(cmd,"lmdach")) { CG_AchCommand(); return; }
 	if (!Q_stricmp(cmd, "jof_pickupReady")) {
 		CG_PickupReady_f();
 		return;

@@ -36,6 +36,25 @@ static void CG_LmdScaleSaber(lmdSaberSize_t *base, saberInfo_t *saber, int perce
 	base->percent = percent;
 }
 
+// Preserve the plugin preference until a Lugormod-specific position is chosen.
+static qboolean CG_StaffBackPosition(qboolean lugormod, int mode, int pluginDisable)
+{
+	if (lugormod && mode >= 0)
+		return (qboolean)(mode != 0);
+	return (qboolean)!(pluginDisable & JAPRO_PLUGIN_HOLSTEREDSABER);
+}
+
+// Mode 2 includes closed sabers. Keep the older opt-in working in saved configs.
+static qboolean CG_LmdClosedEnabled(int mode, int legacy)
+{
+	return (qboolean)(mode == 2 || (mode == 1 && legacy));
+}
+
+static qboolean CG_LmdOwnsSaber(const playerState_t *ps)
+{
+	return (qboolean)((ps->stats[STAT_WEAPONS] & (1 << WP_SABER)) != 0);
+}
+
 // An equipped saber is explicit in both local and remote snapshots. Leave
 // it in hand while any blade is active, including during retraction.
 static qboolean CG_LmdClosedHolster(const entityState_t *es, const saberInfo_t *sabers, int enabled)
@@ -61,6 +80,6 @@ static qboolean CG_LmdMeleeHolster(const entityState_t *es, const playerState_t 
 		es->saberInFlight || (es->eFlags & (EF_DEAD | EF_NODRAW)))
 		return qfalse;
 	if (es->number == viewer->clientNum)
-		return (qboolean)(viewer->stats[STAT_LMD_PROFESSION] == 3);
+		return (qboolean)(viewer->stats[STAT_LMD_PROFESSION] == 3 && CG_LmdOwnsSaber(viewer));
 	return (qboolean)(es->userInt3 == 1);
 }

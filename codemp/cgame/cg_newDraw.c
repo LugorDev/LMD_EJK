@@ -749,6 +749,8 @@ void CG_OwnerDraw(float x, float y, float w, float h, float text_x, float text_y
 
 void CG_MouseEvent(int x, int y) {
 	int n;
+	if (CG_PanelMouse(x,y)) return;
+	if (CG_AchMouse(x,y)) return;
 	if (CG_BrushBrowserMouse(x, y)) return;
 
 	/*
@@ -825,6 +827,12 @@ type 0 - no event handling
 
 */
 void CG_EventHandling(int type) {
+	// Escape is consumed by the engine before CG_KeyEvent. It releases
+	// KEYCATCH_CGAME and signals NONE, so restore input for a parent page.
+	if (type == CGAME_EVENT_NONE && !trap->Key_GetCatcher() &&
+	    (CG_AchBack() || CG_BrushBack() || CG_PanelBack())) return;
+	CG_PanelClose();
+	CG_AchClose();
 	CG_BrushBrowserClose();
 	if ( type == CGAME_EVENT_NONE && cgs.eventHandling == CGAME_EVENT_DIALOGUE && CG_DialogueIsActive() ) {
 		CG_DialogueCancel();
@@ -843,6 +851,8 @@ void CG_EventHandling(int type) {
 
 
 void CG_KeyEvent(int key, qboolean down) {
+	if (CG_PanelKey(key,down)) return;
+	if (CG_AchKey(key,down)) return;
 	if (CG_BrushBrowserKey(key, down)) return;
 	
 	if (!down) {
