@@ -33,12 +33,18 @@ static struct {int vidWidth,vidHeight,stencilBits;}glConfig;
 static struct {int captureWidth,captureHeight,windowWidth,windowHeight;}gls;
 static struct {int integer;}fboSetting,ssaaSetting,renderScaleSetting;
 static auto *r_fbo=&fboSetting,*r_ext_supersample=&ssaaSetting,*r_renderScale=&renderScaleSetting;
+static struct {int integer; float value;} aoSetting={1,1.f}, temporalSetting={1,1.f};
+static auto *r_vkAmbientOcclusion=&aoSetting,*r_vkTemporal=&temporalSetting;
 static int vkSamples=1;
 struct Pass{VkRenderPass handle;};
 struct PostPass{Pass extract,blend,blur[8];};
 struct PostFramebuffer{VkFramebuffer extract,blur[8];};
 struct Command{VkCommandBuffer command_buffer;uint32_t swapchain_image_index;int depth_range;}command;
 static struct {
+ VkPhysicalDevice physical_device; VkFormat depth_format;
+ bool aoActive, temporalValid;
+ VkImage sceneCopy, previousColor, previousDepth;
+ VkImageView sceneCopyView, previousColorView, previousDepthView, previousDepthSample, ao_depth_view;
  bool active,fboActive,bloomActive,dglowActive,refractionActive,msaaActive;
  qboolean windowAdjusted;int blitX0,blitY0,blitFilter;float xscale2D,yscale2D;
  uint32_t screenMapSamples,screenMapWidth,screenMapHeight,swapchain_image_count;
@@ -50,8 +56,8 @@ static struct {
  VkImageView swapchain_image_views[8];
  struct {VkImage image;VkImageView image_view;}capture;
  struct {VkImage color_image,color_image_msaa,depth_image;VkImageView color_image_view,color_image_view_msaa,depth_image_view;}screenMap;
- struct {Pass main,screenmap,gamma,capture;struct {Pass extract;}refraction;PostPass bloom,dglow;}render_pass;
- struct {VkFramebuffer main[8],gamma[8],screenmap,capture;PostFramebuffer bloom,dglow;}framebuffers;
+ struct {Pass ao,main,screenmap,gamma,capture;struct {Pass extract;}refraction;PostPass bloom,dglow;}render_pass;
+ struct {VkFramebuffer ao,main[8],gamma[8],screenmap,capture;PostFramebuffer bloom,dglow;}framebuffers;
  uint32_t renderWidth,renderHeight;float renderScaleX,renderScaleY;int renderPassIndex;
 }vk;
 static struct {int dirty_depth_attachment;}vk_world;
@@ -71,6 +77,13 @@ static void vk_clear_attachment_pool(){}
 static void vk_alloc_attachment_memory(){}
 static void create_color_attachment(uint32_t width,uint32_t height,VkSampleCountFlagBits,VkFormat,VkImageUsageFlags,VkImage *image,VkImageView *view,VkImageLayout,qboolean){CHECK(width>0&&height>0);*image=(VkImage)(uintptr_t(++nextHandle));*view=(VkImageView)(uintptr_t(++nextHandle));images[*image]={width,height};views[*view]=*image;}
 static void create_depth_attachment(uint32_t width,uint32_t height,VkSampleCountFlagBits samples,VkImage *image,VkImageView *view,qboolean transient){create_color_attachment(width,height,samples,VK_FORMAT_D24_UNORM_S8_UINT,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,image,view,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,transient);}
+static VkResult qvkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice,VkFormat,VkImageType,VkImageTiling,VkImageUsageFlags,VkImageCreateFlags,VkImageFormatProperties *out){
+ *out={};out->sampleCounts=VK_SAMPLE_COUNT_1_BIT;out->maxExtent={32768,32768,1};return VK_SUCCESS;
+}
+static VkResult qvkCreateImageView(VkDevice,const VkImageViewCreateInfo *info,const VkAllocationCallbacks*,VkImageView *out){
+ CHECK(images.count(info->image)==1);
+ *out=(VkImageView)(uintptr_t(++nextHandle));views[*out]=info->image;return VK_SUCCESS;
+}
 static VkResult qvkCreateFramebuffer(VkDevice,const VkFramebufferCreateInfo *info,const VkAllocationCallbacks*,VkFramebuffer *out){
  CHECK(info->width>0&&info->height>0);
  for(uint32_t i=0;i<info->attachmentCount;++i){CHECK(views.count(info->pAttachments[i])==1);const auto e=images.at(views.at(info->pAttachments[i]));CHECK(info->width<=e.width&&info->height<=e.height);}
@@ -92,6 +105,15 @@ static void setup(uint32_t width,uint32_t height,bool ssaa,bool msaa=false,bool 
  vk.active=true;vk.fboActive=vk.bloomActive=vk.dglowActive=vk.refractionActive=fbo;vk.msaaActive=msaa;vkSamples=msaa?4:1;vk.screenMapSamples=1;vk.screenMapWidth=width/4;vk.screenMapHeight=height/4;vk.swapchain_image_count=1;
  if(presentation.width&&presentation.height)vk_apply_surface_extent(presentation.width,presentation.height);
  vk_create_attachments();
+ CHECK(bool(vk.aoActive)==(fbo&&!msaa));
+ if(vk.aoActive){
+  CHECK(views.at(vk.ao_depth_view)==vk.depth_image);
+  CHECK(views.at(vk.previousDepthSample)==vk.previousDepth);
+  for(auto image:{vk.sceneCopy,vk.previousColor,vk.previousDepth}){
+   const auto extent=images.at(image);
+   CHECK(extent.width==unsigned(glConfig.vidWidth)&&extent.height==unsigned(glConfig.vidHeight));
+  }
+ }
  // The presentation image comes from the window-system swapchain, independently
  // of renderer-created offscreen allocations.
  VkImage present;create_color_attachment(gls.windowWidth,gls.windowHeight,VK_SAMPLE_COUNT_1_BIT,VK_FORMAT_R8G8B8A8_UNORM,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,&present,&vk.swapchain_image_views[0],VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,qfalse);
