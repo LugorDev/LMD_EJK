@@ -1880,6 +1880,76 @@ static void R_FinishFileImage(image_t *image, byte *pic, std::vector<byte> sourc
     if (!context) { immediate = R_CaptureTextureContext(); context = &immediate; }
     if (!job || !job->greyscaleApplied) { ImagePhaseTimer profile(vkLoadStats.imagePrepareUs); R_GreyscaleFileImage(pic, image->width, image->height, *context); }
     const int createStarted = ri.Milliseconds();
+    // Estimate diffuse reflectance before the upload discards the decoded pixels.
+    using Format=PreparedTextures::Format;
+    const byte *colors=pic;
+    Format fmt=Format::RGBA8;
+    size_t w=image->width,h=image->height;
+    if (!colors && job && !job->prepared.bytes.empty()) {
+        const auto &d=job->prepared.description;
+        w=d.uploadWidth;h=d.uploadHeight;fmt=d.format;
+        uint64_t bytes=fmt==Format::BC3?((uint64_t(w)+3)/4)*((uint64_t(h)+3)/4)*16:
+            uint64_t(w)*h*(fmt==Format::RGBA8?4:2);
+        if(bytes<=job->prepared.bytes.size())colors=job->prepared.bytes.data();
+    }
+    if (colors && w && h && w<=32768 && h<=32768) {
+        unsigned sums[3]={}, weight=0;
+        // Retain a small cutout for projected foliage even on cache hits.
+        for(unsigned j=0;j<16;++j) {
+            unsigned mask=0;
+            for(unsigned i=0;i<16;++i) {
+                size_t x=w*(2*i+1)/32,y=h*(2*j+1)/32,k=y*w+x;
+                unsigned alpha=255;
+                if(fmt==Format::RGBA8)alpha=colors[k*4+3];
+                else if(fmt==Format::RGBA4444)alpha=17*(colors[2*k]&15);
+                else if(fmt==Format::RGB5551)alpha=(colors[2*k+1]&128)?255:0;
+                else if(fmt==Format::BC3) {
+                    const byte *block=colors+16*((y/4)*((w+3)/4)+x/4);
+                    unsigned bit=3*((y%4)*4+x%4);
+                    unsigned digit=((block[2+bit/8]+256u*block[3+bit/8])>>(bit%8))&7;
+                    unsigned a=block[0],b=block[1];
+                    if(digit<2)alpha=block[digit];
+                    else if(a>b)alpha=((8-digit)*a+(digit-1)*b)/7;
+                    else if(digit<6)alpha=((6-digit)*a+(digit-1)*b)/5;
+                    else alpha=digit==7?255:0;
+                }
+                if(alpha>=128)mask|=1u<<i;
+            }
+            image->shadowMask[j]=static_cast<unsigned short>(mask);
+        }
+        // Jitter a 16 by 16 grid. Linear strides miss columns on power-of-two images.
+        for(unsigned n=0;n<256;n++) {
+            size_t x=w*((n%16)*16+((n*13+n/16*5)%16))/256;
+            size_t y=h*((n/16)*16+((n*7+n/16*3)%16))/256;
+            size_t index=y*w+x;
+            if(fmt==Format::RGBA8) {
+                const byte *sample=colors+4*index;
+                if(sample[3]<32)continue;
+                for(int j=0;j<3;j++)sums[j]+=sample[j];
+            } else if(fmt==Format::BC3) {
+                const byte *block=colors+16*((y/4)*((w+3)/4)+x/4);
+                if(block[0]<32 && block[1]<32 && block[0]>block[1])continue;
+                unsigned a=block[8]+256u*block[9],b=block[10]+256u*block[11];
+                unsigned k=(block[12+y%4]>>(2*(x%4)))&3;
+                unsigned t=k==0?0:k==1?3:k-1;
+                auto channel=[=](int shift,unsigned mask) {
+                    return ( ((a>>shift)&mask)*(3-t)+((b>>shift)&mask)*t )*255/(3*mask);
+                };
+                sums[0]+=channel(11,31);sums[1]+=channel(5,63);sums[2]+=channel(0,31);
+            } else {
+                unsigned c=colors[2*index]+256u*colors[2*index+1];
+                if(fmt==Format::RGB5551) {
+                    if(!(c&32768))continue;
+                    for(int j=0;j<3;j++)sums[j]+=((c>>(10-5*j))&31)*255/31;
+                } else if(fmt==Format::RGBA4444) {
+                    if((c&15)<2)continue;
+                    for(int j=0;j<3;j++)sums[j]+=((c>>(4+4*j))&15)*17;
+                } else continue;
+            }
+            ++weight;
+        }
+        if(weight)for(int j=0;j<3;j++)image->diffuseMean[j]=byte(sums[j]/weight);
+    }
     image->residentSourceBytes = source.size();
     if (job && !job->prepared.bytes.empty()) {
         const auto &description = job->prepared.description;

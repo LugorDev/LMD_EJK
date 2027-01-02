@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "vk_sync2.h"
 #include "vk_memory_requirements.h"
 #include <climits>
+#include <vector>
 
 void vk_create_sync_primitives( void )
 {
@@ -260,6 +261,14 @@ void vk_create_framebuffers()
             uint32_t width = gls.captureWidth;
             uint32_t height = gls.captureHeight;
 
+            if (vk.aoActive) {
+                desc.renderPass = vk.render_pass.ao.handle;
+                desc.width = glConfig.vidWidth;
+                desc.height = glConfig.vidHeight;
+                desc.attachmentCount = 1;
+                attachments[0] = vk.color_image_view;
+                VK_REQUIRE_SUCCESS(qvkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.ao));
+            }
             // bloom color extraction
             desc.renderPass = vk.render_pass.bloom.extract.handle;
             desc.width = width;
@@ -326,6 +335,7 @@ void vk_destroy_framebuffers( void )
 
     vk_destroy_framebuffer( &vk.framebuffers.screenmap );
     vk_destroy_framebuffer( &vk.framebuffers.capture );
+    vk_destroy_framebuffer( &vk.framebuffers.ao );
     vk_destroy_framebuffer( &vk.framebuffers.bloom.extract );
     vk_destroy_framebuffer( &vk.framebuffers.dglow.extract );
 
@@ -364,6 +374,8 @@ static void vk_frame_check_result(VkResult result, const char *operation)
 		ri.Error(ERR_FATAL, "Vulkan: %s returned %s", operation, vk_result_string(result));
 }
 
+#include "vk_ambient_queries.inl"
+
 qboolean vk_begin_frame( void )
 {
 	VkCommandBufferBeginInfo begin_info;
@@ -372,6 +384,7 @@ qboolean vk_begin_frame( void )
 	if ( vk.frame_count++ ) // might happen during stereo rendering
 		return qtrue;
 	vkRuntimeProfile.frame();
+	R_RecordFrameInterval();
 	R_FlushTextureJobs();
 	vk_flush_image_uploads();
 
@@ -386,6 +399,7 @@ qboolean vk_begin_frame( void )
 		res = qvkWaitForFences( vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e10 ); }
 		// A timeout or lost device does not release the pending command buffer.
 		vk_frame_check_result(res, "vkWaitForFences");
+		ambientQueries.collect(vk.cmd_index);
 		vk_frame_check_result(qvkResetFences(vk.device, 1, &vk.cmd->rendering_finished_fence), "vkResetFences");
 		vk.cmd->waitForFence = qfalse;
     }
@@ -429,6 +443,7 @@ _retry:
     begin_info.pInheritanceInfo = VK_NULL_HANDLE;
 
     vk_frame_check_result(qvkBeginCommandBuffer(vk.cmd->command_buffer, &begin_info), "vkBeginCommandBuffer");
+    ambientQueries.begin(vk.cmd_index);
 
 	if ( vk.cmd->swapchain_image_acquired && vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] == qfalse ) {
 		// perform initial swapchain image layout transition
@@ -474,6 +489,7 @@ _retry:
     }
 
 	// dynamic vertex buffer layout
+    vk.worldLightReady = false;
     vk.cmd->vertex_buffer_offset = 0;
     vk.cmd->indirect_buffer_offset = 0;
     Com_Memset( vk.cmd->buf_offset, 0, sizeof( vk.cmd->buf_offset ) );

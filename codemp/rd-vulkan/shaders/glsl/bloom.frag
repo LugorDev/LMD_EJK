@@ -19,7 +19,21 @@ layout(constant_id = 6) const int base_modulate = 0;
 void main() {
 	vec3 base = texture(texture0, frag_tex_coord).rgb;
 
-	if ( extract_mode == 1 ) // (r+g+b)/3 >= threshold
+	if ( extract_mode == 3 )
+	{
+		// Blend peak and luminance so saturated lights retain their hue.
+		float peak = max(max(base.r, base.g), base.b);
+		float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
+		float energy = mix(luma, peak, 0.65);
+		float knee = max(0.001, threshold * 0.45);
+		float soft = clamp(energy - threshold + knee, 0.0, 2.0 * knee);
+		float excess = max(energy - threshold, soft * soft / (4.0 * knee));
+		float weight = excess / max(energy, 0.0001);
+		if (base_modulate == 1) base *= base;
+		else if (base_modulate != 0) base *= luma;
+		out_color = vec4(base * weight, 1.0);
+	}
+	else if ( extract_mode == 1 ) // (r+g+b)/3 >= threshold
 	{
 		if ( (base.r + base.g + base.b) * 0.33333333 >= threshold)
 		{

@@ -4077,8 +4077,32 @@ Returns a freshly allocated shader with all the needed info
 from the current global working shader
 =========================
 */
+extern cvar_t *r_vkPowerupGlow;
+
+// Apply before stage collapsing so both constant and pulsing layers are
+// attenuated once, including their contribution to the glow pass.
+static void LimitPowerupGlow() {
+	if (!r_vkPowerupGlow || r_vkPowerupGlow->value >= 1.0f ||
+		(Q_stricmp(shader.name, "powerups/boonshell") &&
+		 Q_stricmp(shader.name, "powerups/enlightenmentshell"))) return;
+	const float gain = r_vkPowerupGlow->value;
+	for (int i = 0; i < MAX_SHADER_STAGES && stages[i].active; ++i) {
+		const unsigned int blend = stages[i].stateBits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS);
+		if (blend != (GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE)) continue;
+		textureBundle_t &layer = stages[i].bundle[0];
+		if (layer.rgbGen == CGEN_CONST) {
+			for (int c = 0; c < 3; ++c)
+				layer.constantColor[c] = (byte)(layer.constantColor[c] * gain + 0.5f);
+		} else if (layer.rgbGen == CGEN_WAVEFORM) {
+			layer.rgbWave.base *= gain;
+			layer.rgbWave.amplitude *= gain;
+		}
+	}
+}
+
 shader_t *FinishShader( void )
 {
+	LimitPowerupGlow();
 	qboolean		hasLightmapStage;
 	int				stage, i, n, m, lmStage, numStyles;
 	qboolean		fogCollapse;

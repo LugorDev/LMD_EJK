@@ -161,6 +161,11 @@ typedef struct dlight_s {
 
 	int				additive;			// texture detail is lost tho when the lightmap is dark
 	qboolean		linear;
+	bool			ceiling, noShadow;
+	float           falloff;
+	uint32_t shadowOffset;
+	float shadowStrength;
+	byte			shadowMask; // bit 0 actor, bit 1 brush models
 #ifdef USE_PMLIGHT
 	struct litSurf_s* head;
 	struct litSurf_s* tail;
@@ -201,6 +206,7 @@ typedef struct trRefEntity_s {
 	vec3_t		directedLight;
 
 #ifdef USE_PMLIGHT
+	vec4_t bladeSamples[2][3]; // start/radius, segment/inverse squared length, color
 	vec3_t		shadowLightDir;	// normalized direction towards light
 #endif
 	qboolean	intShaderTime;
@@ -281,6 +287,8 @@ typedef struct image_s {
 	qboolean				isLightmap;
 	uint32_t				mipLevels;		// gl texture binding
 	VkSamplerAddressMode	wrapClampMode;
+	byte diffuseMean[3];
+	unsigned short shadowMask[16];
 } image_t;
 
 typedef struct VBO_s
@@ -517,7 +525,7 @@ typedef struct surfaceSprite_s
 	float			fxAlphaStart, fxAlphaEnd, fxDuration, vertSkew;
 	vec2_t			variance, fxGrow;
 	int				facing;		// Hangdown on vertical sprites, faceup on others.
-	uint32_t		ssbo_bits;
+	uint64_t		ssbo_bits;
 } surfaceSprite_t;
 
 enum type_t
@@ -681,6 +689,9 @@ typedef struct shader_s {
 	int			tessFlags;
 
 	shaderStage_t	*stages[MAX_SHADER_STAGES];
+	image_t *heightMap;
+	bool packedSurface;
+	bool heightChecked;
 	deformStage_t	*deforms[MAX_SHADER_DEFORMS];
 
 	short		numDeforms;
@@ -784,6 +795,7 @@ typedef struct trRefdef_s {
 
 	qboolean			switchRenderPass;
 	qboolean			needScreenMap;
+	float skyExposure;
 } trRefdef_t;
 
 
@@ -940,10 +952,10 @@ typedef struct srfFlare_s {
 #define SS_FOG_MASK							((1U << SS_FOG_BITS) - 1)
 
 #define SS_PACK_SURF_BITS(ent,vbo,fog)		(((ent) & SS_ENT_MASK) | (((vbo) & SS_VBO_MASK) << SS_ENT_BITS) | (((fog) & SS_FOG_MASK) << (SS_ENT_BITS + SS_VBO_BITS)))
-#define SS_PACK_SSBO_BITS(index, offset)	((uint32_t)(((uint32_t)(index) << 16) | ((uint32_t)(offset) & 0xFFFF)))
+#define SS_PACK_SSBO_BITS(index, offset) (((uint64_t)(index) << 32) | (uint32_t)(offset))
 
-#define SS_UNPACK_SSBO_INDEX(packed)		( ( packed ) >> 16 )
-#define SS_UNPACK_SSBO_OFFSET(packed)		( ( packed ) & 0xFFFF )
+#define SS_UNPACK_SSBO_INDEX(packed) ((uint32_t)((packed) >> 32))
+#define SS_UNPACK_SSBO_OFFSET(packed) ((uint32_t)(packed))
 #define SS_UNPACK_ENT(surf_bits)			((surf_bits) & SS_ENT_MASK)
 #define SS_UNPACK_VBO(surf_bits)			(((surf_bits) >> SS_ENT_BITS) & SS_VBO_MASK)
 #define SS_UNPACK_FOG(surf_bits)			(((surf_bits) >> (SS_ENT_BITS + SS_VBO_BITS)) & SS_FOG_MASK)
@@ -959,6 +971,8 @@ struct sprite_t
 
 struct spriteStage_t
 {
+	const sprite_t *shadowInstances;
+	const image_t *shadowImage;
 	shader_t				*shader;
 	VBO_t					*vbo;
 	const surfaceSprite_t	*sprite;
@@ -970,7 +984,7 @@ struct spriteStage_t
 typedef struct {
 	shader_t		*shader;
 	uint32_t		surf_bits;	// ent/vbo/fog
-	uint32_t		ssbo_bits;	// index/offset
+	uint64_t		ssbo_bits;	// index/offset
 } vk_ss_group_def_t;
 
 typedef struct { // indirect command
@@ -1162,7 +1176,15 @@ typedef struct
 	byte		latLong[2];
 } mgrid_t;
 
+struct ceilingLight_t {
+	vec3_t origin, color;
+	float radius;
+};
+
 typedef struct world_s {
+	unsigned transportId;
+	ceilingLight_t *fixtures;
+	int numFixtures;
 	char		name[MAX_QPATH];		// ie: maps/tim_dm2.bsp
 	char		baseName[MAX_QPATH];	// ie: tim_dm2
 
@@ -1554,6 +1576,8 @@ enum {
 // all state modified by the back end is seperated
 // from the front end state
 typedef struct backEndState_s {
+	vec4_t materialLight; // view space direction and directed fraction
+	vec3_t materialTint;
 	trRefdef_t			refdef;
 	viewParms_t			viewParms;
 	orientationr_t		ori;					// Can't use or as it is a c++ reserved word DREWS 2/2/2002
@@ -1959,11 +1983,30 @@ extern cvar_t	*r_bloom;
 extern cvar_t	*r_bloom_threshold;
 extern cvar_t	*r_bloom_intensity;
 extern cvar_t	*r_bloom_threshold_mode;
+extern cvar_t	*r_vkBloomGuard;
 extern cvar_t	*r_bloom_modulate;
 extern cvar_t	*r_renderWidth;
 extern cvar_t	*r_renderHeight;
 extern cvar_t	*r_renderScale;
 #ifdef USE_PMLIGHT
+extern cvar_t	*r_vkSaberLighting;
+extern cvar_t	*r_vkMaterialDetail;
+extern cvar_t *r_vkParallax;
+extern cvar_t *r_vkCeilingLights;
+extern cvar_t *r_vkLampShadow;
+extern cvar_t *r_vkLampCount, *r_vkWaterDepth, *r_vkLampMist, *r_vkOptics, *r_vkCostume, *r_vkSunMist, *r_vkAtmosphere, *r_vkReflections, *r_vkFinish, *r_vkCharacter, *r_vkSurfaces, *r_vkMotion, *r_vkSunAsync, *r_vkSun, *r_vkGI, *r_vkBounces, *r_vkBounceGain, *r_vkFoliage, *r_vkWorldStats;
+void RB_BuildLampShadow(const drawSurf_t *surfs, int count);
+void RB_ClearWorldLighting();
+void RB_PrepareWorldLighting(const drawSurf_t *surfs,int count);
+void RB_BindWorldLighting();
+extern cvar_t *r_vkSurfaceLights;
+extern cvar_t *r_vkSoftSmoke;
+extern cvar_t *r_vkSmokeLight;
+bool RB_SmokeGrid(const float*,const float*,const float*,float,float*,vec3_t*);
+extern cvar_t *r_vkTemporal;
+extern cvar_t	*r_vkAmbientOcclusion;
+extern cvar_t	*r_vkAOIntensity;
+extern cvar_t	*r_vkContactShadows;
 extern cvar_t	*r_dlightMode;			// 0 - vq3, 1 - pmlight
 extern cvar_t	*r_dlightScale;			// 0.1 - 1.0
 extern cvar_t	*r_dlightIntensity;		// 0.1 - 1.0

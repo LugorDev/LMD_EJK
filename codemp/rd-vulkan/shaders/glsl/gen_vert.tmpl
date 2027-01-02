@@ -52,7 +52,9 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 
 	layout(location = 7) out vec4 var_Normal;
 	layout(location = 8) out vec4 var_LightDir;
-	//layout(location = 9) out vec4 var_ViewDir;
+	#ifdef USE_VBO_GHOUL2
+	layout(location = 9) out vec3 bladePosition;
+	#endif
 #endif
 
 layout(location = 0) in vec3 in_position;
@@ -275,6 +277,8 @@ void main() {
 
 	var_LightDir	= vec4(L, 0.0);
 	var_Normal		= vec4(normal, 0.0);
-	//var_ViewDir		= vec4(viewDir, 0.0);
+	#ifdef USE_VBO_GHOUL2
+	bladePosition = position;
+	#endif
 #endif
 }

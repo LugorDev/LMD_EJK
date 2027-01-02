@@ -218,6 +218,63 @@ void RB_AddQuadStamp( vec3_t origin, vec3_t left, vec3_t up, color4ub_t color ) 
 RB_SurfaceSprite
 ==============
 */
+#if defined(USE_PMLIGHT) && defined(USE_VBO_GHOUL2)
+// Limit to the stock particle families using vertex color. Never attenuate
+// saber cores, power-up shells, quest markers or screen-space icons.
+static bool RB_SoftSmoke(const vec3_t left,const vec3_t up) {
+    const auto &e=backEnd.currentEntity->e;
+    if(!r_vkSoftSmoke->value || !vk.worldLightReady || !tess.shader ||
+        tess.shader->numUnfoggedPasses!=1 || !tess.shader->stages[0] ||
+        backEnd.viewParms.portalView!=PV_NONE || (backEnd.refdef.rdflags&(RDF_NOWORLDMODEL|RDF_SKYBOXPORTAL)) ||
+        (e.renderfx&(RF_DEPTHHACK|RF_FIRST_PERSON)) || !(e.radius>=2 && e.radius<=512))return false;
+    const auto &stage=*tess.shader->stages[0];
+    const auto gen=stage.bundle[0].rgbGen;
+    if((gen!=CGEN_VERTEX && gen!=CGEN_EXACT_VERTEX) ||
+        (stage.stateBits&(GLS_DEPTHMASK_TRUE|GLS_DEPTHTEST_DISABLE)))return false;
+    const int blend=stage.stateBits&(GLS_SRCBLEND_BITS|GLS_DSTBLEND_BITS);
+    const bool additive=blend==(GLS_SRCBLEND_ONE|GLS_DSTBLEND_ONE);
+    if(!additive && blend!=(GLS_SRCBLEND_SRC_ALPHA|GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA))return false;
+    const char *name=tess.shader->name;
+    if(Q_stricmpn(name,"gfx/effects/",12) && Q_stricmpn(name,"gfx/misc/",9))return false;
+    if(!strstr(name,"smoke") && !strstr(name,"steam") && !strstr(name,"mist") && !strstr(name,"dust"))return false;
+    float weight[9];
+    vec3_t tint[9];
+    const float lighting=r_vkSmokeLight->value;
+    if(!RB_SmokeGrid(e.origin,left,up,e.radius,weight,lighting?tint:nullptr))return false;
+#ifdef USE_VBO
+    VBO_Flush();
+#endif
+    RB_CHECKOVERFLOW(9,24);
+#ifdef USE_VBO
+    tess.surfType=SF_TRIANGLES;
+#endif
+    const int first=tess.numVertexes;
+    for(int y=0;y<3;y++)for(int x=0;x<3;x++) {
+        const int i=tess.numVertexes++;
+        for(int j=0;j<3;j++) {
+            tess.xyz[i][j]=e.origin[j]+(1-x)*left[j]+(1-y)*up[j];
+            tess.normal[i][j]=-backEnd.viewParms.ori.axis[0][j];
+        }
+        tess.texCoords[0][i][0]=tess.texCoords[1][i][0]=x*.5f;
+        tess.texCoords[0][i][1]=tess.texCoords[1][i][1]=y*.5f;
+        const float k=1.f-r_vkSoftSmoke->value*(1.f-weight[y*3+x]);
+        for(int j=0;j<4;j++) {
+            float value=e.shaderRGBA[j];
+            if(lighting && j<3) {
+                // Preserve opacity and black fades. White smoke picks up
+                // color through mild attenuation of the other channels.
+                const float *rgb=tint[y*3+x];
+                float peak=fmaxf(rgb[0],fmaxf(rgb[1],rgb[2]));
+                value+=lighting*value*(.65f*rgb[j]*(1.f-value/255.f)-.26f*(peak-rgb[j]));
+            }
+            tess.vertexColors[i][j]=byte(value*((j<3)==additive?k:1.f)+.5f);
+        }
+        if(x==2 || y==2)continue;
+        for(int offset:{0,1,3,3,1,4})tess.indexes[tess.numIndexes++]=first+y*3+x+offset;
+    }
+    return true;
+}
+#endif
 static void RB_SurfaceSprite( void ) {
 	vec3_t		left, up;
 	float		radius;
@@ -245,6 +302,9 @@ static void RB_SurfaceSprite( void ) {
 		VectorSubtract( vec3_origin, left, left );
 	}
 
+#if defined(USE_PMLIGHT) && defined(USE_VBO_GHOUL2)
+    if(RB_SoftSmoke(left,up))return;
+#endif
 	RB_AddQuadStamp( backEnd.currentEntity->e.origin, left, up, backEnd.currentEntity->e.shaderRGBA );
 }
 

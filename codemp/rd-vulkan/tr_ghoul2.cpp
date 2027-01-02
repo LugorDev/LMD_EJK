@@ -23,6 +23,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client/client.h"	//FIXME!! EVIL - just include the definitions needed
 #include "tr_local.h"
 #include "vk_runtime_profile.h"
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 #include "qcommon/matcomp.h"
 #include "qcommon/qcommon.h"
 #include "ghoul2/G2.h"
@@ -204,7 +207,7 @@ public:
 	mdxaBone_t		boneMatrix; //final matrix
 	int				parent; // only set once
 
-	CTransformBone()
+	CTransformBone() : boneMatrix{}, parent(-1)
 	{
 		touch=0;
 	//rww - RAGDOLL_BEGIN
@@ -366,9 +369,9 @@ public:
 	bool			mSmoothingActive;
 	bool			mUnsquash;
 	float			mSmoothFactor;
+	int lastVisualTime = -1;
 
-	// GPU Data
-	mat3x4_t boneMatrices[72];
+	// Matrices are evaluated directly into the dynamic uniform buffer.
 	uint32_t uboOffset;
 
 	CBoneCache(const model_t *amod,const mdxaHeader_t *aheader) :
@@ -378,7 +381,6 @@ public:
 		assert(amod);
 		assert(aheader);
 
-		Com_Memset(boneMatrices, 0, sizeof(boneMatrices));
 		uboOffset = ~0U;
 
 		mSmoothingActive=false;
@@ -526,19 +528,63 @@ public:
 	//rww - RAGDOLL_END
 };
 
+// Model handles survive a video restart through the engine persistence
+// store. Their bone caches are renderer-local and are never serialized.
+// Track allocations, not model references: client and server instances can
+// share a cache and a removed model may no longer be reachable at shutdown.
+namespace {
+struct BoneOwners {
+    std::mutex lock;
+    std::unordered_map<CBoneCache*,std::unique_ptr<CBoneCache>> live;
+    CBoneCache *create(const model_t *model,const mdxaHeader_t *header) {
+        std::unique_ptr<CBoneCache> cache(new CBoneCache(model,header));
+        CBoneCache *key=cache.get();
+        std::lock_guard<std::mutex> guard(lock);
+        live.emplace(key,std::move(cache));
+#ifdef _FULL_G2_LEAK_CHECKING
+        g_Ghoul2Allocations+=sizeof(CBoneCache);
+#endif
+        return key;
+    }
+    void release(CBoneCache *key) {
+        std::lock_guard<std::mutex> guard(lock);
+        if(!live.erase(key))return;
+#ifdef _FULL_G2_LEAK_CHECKING
+        g_Ghoul2Allocations-=sizeof(CBoneCache);
+#endif
+    }
+    size_t clear() {
+        std::lock_guard<std::mutex> guard(lock);
+        const size_t count=live.size();
+#ifdef _FULL_G2_LEAK_CHECKING
+        g_Ghoul2Allocations-=count*sizeof(CBoneCache);
+#endif
+        live.clear();
+        return count;
+    }
+};
+BoneOwners boneOwners;
+}
 void RemoveBoneCache(CBoneCache *boneCache)
 {
-#ifdef _FULL_G2_LEAK_CHECKING
-	g_Ghoul2Allocations -= sizeof(*boneCache);
-#endif
+    boneOwners.release(boneCache);
+}
 
-	delete boneCache;
+size_t R_ReleaseBoneCaches()
+{
+    return boneOwners.clear();
 }
 
 #ifdef _G2_LISTEN_SERVER_OPT
-void CopyBoneCache(CBoneCache *to, CBoneCache *from)
+CBoneCache *CopyBoneCache(CBoneCache *to, const CBoneCache *from, boneInfo_v &bones)
 {
-	memcpy(to, from, sizeof(CBoneCache));
+	// A listen server can outlive the client model. Keep its vectors independent.
+	if (!to || to == from)
+		to = boneOwners.create(from->mod, from->header);
+	*to = *from;
+	to->rootBoneList = &bones;
+	to->uboOffset = ~0U;
+	return to;
 }
 #endif
 
@@ -2086,11 +2132,7 @@ void G2_TransformGhoulBones(boneInfo_v &rootBoneList,mdxaBone_t &rootMatrix, CGh
 	}
 	if (!ghoul2.mBoneCache)
 	{
-		ghoul2.mBoneCache=new CBoneCache(currentModel,aHeader);
-
-#ifdef _FULL_G2_LEAK_CHECKING
-		g_Ghoul2Allocations += sizeof(*ghoul2.mBoneCache);
-#endif
+		ghoul2.mBoneCache=boneOwners.create(currentModel,aHeader);
 	}
 	ghoul2.mBoneCache->mod=currentModel;
 	ghoul2.mBoneCache->header=aHeader;
@@ -2163,7 +2205,15 @@ void G2_TransformGhoulBones(boneInfo_v &rootBoneList,mdxaBone_t &rootMatrix, CGh
 #endif
 
 //			ghoul2.mBoneCache->mSmoothFactor=(val + 1.0f-pow(1.0f-val,50.0f/dif))/2.0f;  // meaningless formula
-			ghoul2.mBoneCache->mSmoothFactor=val;  // meaningless formula
+			// Normalize the old pose weight to a 60 Hz reference frame. Repeated
+			// passes at one timestamp must not smooth twice or advance motion.
+			auto &cache = *ghoul2.mBoneCache;
+			if (r_vkMotion && r_vkMotion->integer && !(ghoul2.mFlags & (GHOUL2_RAG_STARTED | GHOUL2_CRAZY_SMOOTH))) {
+				const int64_t dt = int64_t(time) - cache.lastVisualTime;
+				val = cache.lastVisualTime < 0 || dt < 0 || dt > 100 ? 0.0f : powf(val, float(dt)*0.060f);
+				cache.lastVisualTime = time;
+			} else cache.lastVisualTime = -1;
+			cache.mSmoothFactor=val;
 			ghoul2.mBoneCache->mSmoothingActive=true;
 
 			if (r_Ghoul2UnSqashAfterSmooth->integer)
@@ -3633,14 +3683,16 @@ void RB_TransformBones( const trRefEntity_t *ent, const trRefdef_t *refdef )
 		}
 
 		CBoneCache *bc = g2Info.mBoneCache;
-		//if (bc->uboGPUFrame == currentFrameNum)
-		//	return;
-
-		size_t boneSize = PAD(sizeof(mat3x4_t) * bc->mBones.size(), (VkDeviceSize)vk.uniform_alignment);
-		mat3x4_t *dst = (mat3x4_t *)vk_reserve_uniform( boneSize, &bc->uboOffset);
-
-		if (!dst)
-			return;
+		if (!bc) continue;
+		bc->uboOffset = ~0U;
+		// The dynamic descriptor spans the full shader array, even when
+		// this model uses fewer bones. Never let it cross the buffer end.
+		const size_t boneBytes = sizeof(mat3x4_t) * bc->mBones.size();
+		const size_t reserved = MAX(boneBytes, sizeof(vkUniformBones_t));
+		mat3x4_t *dst = (mat3x4_t *)vk_reserve_uniform(reserved, &bc->uboOffset);
+		if (!dst) return;
+		if (reserved > boneBytes)
+			Com_Memset((byte *)dst + boneBytes, 0, reserved - boneBytes);
 
 		for ( size_t bone = 0, count = bc->mBones.size(); bone < count; ++bone ) {
 			const mdxaBone_t &b = bc->EvalRender(bone);
@@ -3655,6 +3707,12 @@ uint32_t RB_GetBoneUboOffset( CRenderableSurface *surf )
 {
 	return surf->boneCache ? surf->boneCache->uboOffset : ~0U;
 }
+
+#if defined(USE_PMLIGHT) && defined(USE_VBO_GHOUL2)
+#include "lamp_shadow.inl"
+void R_LightForProbe(const vec3_t point, vec3_t ambient, vec3_t directed, vec3_t direction);
+#include "world_lighting.inl"
+#endif
 
 //This is a slightly mangled version of the same function from the sof2sp base.
 //It provides a pretty significant performance increase over the existing one.

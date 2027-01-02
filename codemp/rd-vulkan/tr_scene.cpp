@@ -201,6 +201,32 @@ void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts
 
 //=================================================================================
 
+#ifdef USE_PMLIGHT
+// Cgame submits the point light at the blade midpoint before the glow.
+// Reuse that light, preserving its RGB and the scene's dynamic light budget.
+static void R_MatchSaberLight(const refEntity_t *ent) {
+	if (!r_vkSaberLighting->integer || r_dlightMode->integer != 2 ||
+		r_numdlights <= r_firstSceneDlight || !(ent->saberLength >= 2.0f && ent->saberLength <= 256.0f))
+		return;
+
+	dlight_t *light = &backEndData->dlights[r_numdlights - 1];
+	if (light->linear || light->additive) return;
+	vec3_t delta, offset;
+	VectorSubtract(light->origin, ent->origin, delta);
+	const float halfLength = DotProduct(delta, ent->axis[0]);
+	// Some blade styles trim half the glow radius from the visible tip.
+	const float trim = 2.0f * halfLength - ent->saberLength;
+	VectorMA(delta, -halfLength, ent->axis[0], offset);
+	if (!(trim >= -0.1f && trim <= 6.0f && DotProduct(offset, offset) < 0.01f))
+		return;
+
+	VectorAdd(light->origin, delta, light->origin2);
+	VectorCopy(ent->origin, light->origin);
+	light->linear = qtrue;
+	light->radius = 5.0f * halfLength * r_dlightScale->value;
+}
+#endif
+
 /*
 =====================
 RE_AddRefEntityToScene
@@ -247,8 +273,14 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 		Com_Error( ERR_DROP, "RE_AddRefEntityToScene: bad reType %i", ent->reType );
 	}
 
+#ifdef USE_PMLIGHT
+	if (ent->reType == RT_SABER_GLOW) R_MatchSaberLight(ent);
+#endif
 	backEndData->entities[r_numentities].e = *ent;
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
+#ifdef USE_PMLIGHT
+	Com_Memset(backEndData->entities[r_numentities].bladeSamples, 0, sizeof(backEndData->entities[r_numentities].bladeSamples));
+#endif
 
 	if (ent->ghoul2)
 	{
@@ -342,6 +374,7 @@ static void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float 
 	dl->color[2] = b;
 	dl->additive = additive;
 	dl->linear = qfalse;
+	dl->ceiling = dl->noShadow = false; dl->falloff = 0;
 }
 
 /*
@@ -390,6 +423,7 @@ void RE_AddLinearLightToScene( const vec3_t start, const vec3_t end, float inten
 	dl->color[2] = b;
 	dl->additive = 0;
 	dl->linear = qtrue;
+	dl->ceiling = dl->noShadow = false; dl->falloff = 0;
 }
 
 /*
@@ -423,6 +457,41 @@ Rendering a scene may require multiple views to be rendered
 to handle mirrors,
 @@@@@@@@@@@@@@@@@@@@@
 */
+#ifdef USE_PMLIGHT
+#include "lamp_study.inl"
+static void R_AddCeilingLights(const refdef_t *fd) {
+	if (!tr.world || !r_vkCeilingLights->value || !r_dynamiclight->integer || r_vertexLight->integer ||
+		r_dlightMode->integer != 2 || (fd->rdflags & (RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL))) return;
+	// Rank by distance only, so looking around in place cannot switch fixtures.
+	struct Candidate { const ceilingLight_t *light; float d; };
+	Candidate best[9] = {};
+	for (int i = 0; i < tr.world->numFixtures; ++i) {
+		const auto &light = tr.world->fixtures[i];
+		const float d = DistanceSquared(fd->vieworg, light.origin);
+		if (!(d < 950*950)) continue;
+		int j = 0;
+		while (j < 9 && best[j].light && best[j].d <= d) ++j;
+		if (j == 9) continue;
+		for (int k = 8; k > j; --k) best[k] = best[k-1];
+		best[j] = { &light, d };
+	}
+	const float cutoff = best[8].light ? best[8].d : 950*950;
+	for (int i = 0; i < 8 && best[i].light; ++i) {
+		if (r_numdlights >= ARRAY_LEN(backEndData->dlights)) break;
+		const auto &light = *best[i].light;
+		float fade = Com_Clamp(0, 1, (cutoff - best[i].d) / fmaxf(1, cutoff * 0.4f));
+		if (fade <= 0) continue;
+		trace_t trace;
+		ri.CM_BoxTrace(&trace, fd->vieworg, light.origin, NULL, NULL, 0, CONTENTS_SOLID | CONTENTS_TERRAIN, qfalse);
+		if (trace.startsolid || trace.fraction < 1) continue;
+		const float k = r_vkCeilingLights->value * fade * 0.64f;
+		const int before = r_numdlights;
+		RE_AddDynamicLightToScene(light.origin, light.radius, k*light.color[0], k*light.color[1], k*light.color[2], 0);
+		if (before < r_numdlights) backEndData->dlights[before].ceiling = true;
+	}
+}
+#endif
+
 void RE_RenderWorldEffects( void );
 void RE_RenderAutoMap( void );
 void RE_RenderScene( const refdef_t *fd ) {
@@ -531,6 +600,22 @@ void RE_RenderScene( const refdef_t *fd ) {
 	tr.refdef.num_entities = r_numentities - r_firstSceneEntity;
 	tr.refdef.entities = &backEndData->entities[r_firstSceneEntity];
 
+	#ifdef USE_PMLIGHT
+	LampStudy::render(fd);
+	R_AddCeilingLights(fd);
+	tr.refdef.skyExposure = 0;
+	if (r_vkAtmosphere->value && tr.world && !(fd->rdflags & (RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL))) {
+		// World-space sky visibility, independent of the direction of the camera.
+		const vec3_t probes[] = {{0,0,1},{0.6f,0,1},{-0.6f,0,1},{0,0.6f,1},{0,-0.6f,1}};
+		for (const auto &direction : probes) {
+			trace_t t;
+			vec3_t end;
+			VectorMA(fd->vieworg,8192.0f,direction,end);
+			ri.CM_BoxTrace(&t,fd->vieworg,end,NULL,NULL,0,CONTENTS_SOLID|CONTENTS_TERRAIN,qfalse);
+			if (!t.startsolid && (t.surfaceFlags & SURF_SKY)) tr.refdef.skyExposure+=0.2f;
+		}
+	}
+#endif
 	tr.refdef.num_dlights = r_numdlights - r_firstSceneDlight;
 	tr.refdef.dlights = &backEndData->dlights[r_firstSceneDlight];
 

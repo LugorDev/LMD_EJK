@@ -686,6 +686,7 @@ void vk_initialize( void )
 void vk_shutdown( void )
 {
     ri.Printf( PRINT_ALL, "vk_shutdown()\n" );
+    vk_destroy_ambient_queries();
 
     if (vk.readback_image != VK_NULL_HANDLE || vk.readback_memory != VK_NULL_HANDLE) {
         // A failed submit/wait can leave capture commands pending. Keep their
@@ -742,6 +743,13 @@ void vk_shutdown( void )
 
     vk_destroy_sync_primitives();
 
+	RB_ClearWorldLighting();
+	for (auto &slot : vk.worldLight) {
+		if(slot.buffer_ptr) qvkUnmapMemory(vk.device,slot.memory);
+		if(slot.buffer) VK_DESTROY_BUFFER(vk.device,slot.buffer);
+		if(slot.memory) VK_FREE_MEMORY(vk.device,slot.memory);
+		slot={};
+	}
 	// storage buffer
 	VK_DESTROY_BUFFER(vk.device, vk.storage.buffer);
 	VK_FREE_MEMORY(vk.device, vk.storage.memory);

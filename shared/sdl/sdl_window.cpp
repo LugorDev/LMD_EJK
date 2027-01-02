@@ -308,8 +308,16 @@ static bool GLimp_DetectAvailableModes(void)
 
 	if( SDL_GetWindowDisplayMode( screen, &windowMode ) < 0 )
 	{
-		Com_Printf( S_COLOR_YELLOW "WARNING: Couldn't get window display mode, no resolutions detected (%s).\n", SDL_GetError() );
-		return false;
+		// In windowed Vulkan there need not be a fullscreen mode matching
+		// the window size. Only the pixel format is used for the mode list.
+		const Uint32 flags = SDL_GetWindowFlags(screen);
+		if (!(flags & SDL_WINDOW_VULKAN) || (flags & SDL_WINDOW_FULLSCREEN) ||
+			SDL_GetDesktopDisplayMode(display, &windowMode) < 0)
+		{
+			Com_Printf( S_COLOR_YELLOW "WARNING: Couldn't get window display mode, no resolutions detected (%s).\n", SDL_GetError() );
+			return false;
+		}
+		Com_Printf("Windowed Vulkan using desktop display format for mode enumeration.\n");
 	}
 
 	int numDisplayModes = SDL_GetNumDisplayModes( display );
@@ -417,6 +425,12 @@ static rserr_t GLimp_CreateWindow(
 
 	for (int i = 0; i < 16; i++)
 	{
+		// A fullscreen mode can fail after SDL created the window. Release
+		// that attempt before retrying so its Vulkan reference is not lost.
+		if (screen && windowDesc->api == GRAPHICS_API_VULKAN) {
+			SDL_DestroyWindow(screen);
+			screen = NULL;
+		}
 		int testColorBits, testDepthBits, testStencilBits;
 
 		// 0 - default
@@ -593,16 +607,14 @@ static rserr_t GLimp_CreateWindow(
 
 		Com_Printf( "Using %d color bits, %d depth, %d stencil display.\n",
 				glConfig->colorBits, glConfig->depthBits, glConfig->stencilBits );
-		break;
+		return RSERR_OK;
 	}
 
-	if (windowDesc->api == GRAPHICS_API_OPENGL) {
-		if (opengl_context == NULL) {
-			return RSERR_UNKNOWN;
-		}
+	if (screen && windowDesc->api == GRAPHICS_API_VULKAN) {
+		SDL_DestroyWindow(screen);
+		screen = NULL;
 	}
-
-	return RSERR_OK;
+	return RSERR_UNKNOWN;
 }
 
 const char *WIN_VK_LibraryPath(void);
@@ -639,17 +651,6 @@ static rserr_t GLimp_SetMode(
 			// into Com_Error( ERR_FATAL ) during renderer init.
 			flags |= SDL_WINDOW_VULKAN;
 
-			// SDL_CreateWindow() with SDL_WINDOW_VULKAN calls
-			// SDL_Vulkan_LoadLibrary(NULL) itself, which only tries bare library
-			// names and so cannot see the MoltenVK we bundle inside the .app.  That
-			// made every window attempt fail with "Failed to load Vulkan Portability
-			// library" before the renderer got a chance to pass the real path in
-			// WIN_VK_GetInstanceProcAddress().  Load it here first; SDL refcounts
-			// repeat loads of the same path, so the later call is a no-op.
-			if ( SDL_Vulkan_LoadLibrary( WIN_VK_LibraryPath() ) < 0 )
-			{
-				Com_Printf( S_COLOR_YELLOW "SDL_Vulkan_LoadLibrary failed: %s\n", SDL_GetError() );
-			}
 			break;
 		default:
 			break;
@@ -762,8 +763,17 @@ static rserr_t GLimp_SetMode(
 
 	if (windowDesc->api == GRAPHICS_API_OPENGL || windowDesc->api == GRAPHICS_API_VULKAN)
 	{
+		// SDL_WINDOW_VULKAN acquires the window's loader reference. Only a
+		// bundled loader needs an explicit reference during window creation.
+		const char *loader = windowDesc->api == GRAPHICS_API_VULKAN ? WIN_VK_LibraryPath() : nullptr;
+		const bool preload = loader && SDL_Vulkan_LoadLibrary(loader) == 0;
+		if (loader && !preload)
+			Com_Printf(S_COLOR_YELLOW "SDL_Vulkan_LoadLibrary failed: %s\n", SDL_GetError());
+
 		const rserr_t rcode = GLimp_CreateWindow(
 			windowTitle, x, y, windowDesc, flags, icon, glConfig);
+		if (preload)
+			SDL_Vulkan_UnloadLibrary();
 		if (rcode != RSERR_OK)
 		{
 			SDL_FreeSurface(icon);
@@ -1260,14 +1270,11 @@ const char *WIN_VK_LibraryPath(void)
 
 void* WIN_VK_GetInstanceProcAddress(void)
 {
-
-	int code = SDL_Vulkan_LoadLibrary(WIN_VK_LibraryPath());
-
-	if (code) {
-		Com_Error(ERR_FATAL, "Failed to load Vulkan library (code %d): %s", code, SDL_GetError());
-	}
-
-	return SDL_Vulkan_GetVkGetInstanceProcAddr();
+	// Called after WIN_Init. Repeated queries must not acquire loader references.
+	void *address = SDL_Vulkan_GetVkGetInstanceProcAddr();
+	if (!address)
+		Com_Error(ERR_FATAL, "SDL_Vulkan_GetVkGetInstanceProcAddr failed: %s", SDL_GetError());
+	return address;
 }
 
 qboolean WIN_VK_createSurfaceImpl(VkInstance instance, VkSurfaceKHR* surface)

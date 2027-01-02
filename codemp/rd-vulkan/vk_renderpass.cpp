@@ -249,7 +249,7 @@ static void vk_create_dglow_renderpasses( void )
 
         // depth buffer
         def->attachments[1].loadOp           = VK_ATTACHMENT_LOAD_OP_LOAD;
-        def->attachments[1].storeOp          = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        def->attachments[1].storeOp          = vk.aoActive ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         def->attachments[1].stencilLoadOp    = VK_ATTACHMENT_LOAD_OP_LOAD;
         def->attachments[1].stencilStoreOp   = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 
@@ -318,7 +318,7 @@ static void vk_create_dglow_renderpasses( void )
         def->attachments[0].loadOp           = VK_ATTACHMENT_LOAD_OP_LOAD; // load from previous pass
 
         // depth buffer
-        def->attachments[1].loadOp           = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        def->attachments[1].loadOp           = vk.aoActive ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
         def->attachments[1].storeOp          = VK_ATTACHMENT_STORE_OP_STORE;
         def->attachments[1].stencilLoadOp    = VK_ATTACHMENT_LOAD_OP_CLEAR;
         def->attachments[1].stencilStoreOp   = VK_ATTACHMENT_STORE_OP_STORE;
@@ -378,6 +378,22 @@ static void vk_create_bloom_renderpasses( void )
     }
 
     //
+    // Shade the resolved scene directly, with depth detached for sampling.
+    if (vk.aoActive) {
+        rp = &vk.render_pass.ao;
+        rp->name = "screen-space ambient occlusion";
+        rp->def = vk.render_pass.bloom.extract.def;
+        vkRenderPassDef_t *def = &rp->def;
+        def->subpass.pColorAttachments = &def->attachment_ref.color;
+        def->attachments[0].format = vk.color_format;
+        def->attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        def->dependencies[0].srcStageMask |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        def->dependencies[0].srcAccessMask |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        def->dependencies[0].dstAccessMask |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+        def->dependencies[1].dependencyFlags = 0;
+        vk_create_render_pass(rp);
+    }
+
     // blur passes
     //
     for ( i = 0; i < ARRAY_LEN( vk.render_pass.bloom.blur ); i++ )
@@ -646,6 +662,7 @@ void vk_destroy_render_passes( void )
 
     vk_debug("Destroy vk.render_pass\n");
 
+    vk_destroy_render_pass( &vk.render_pass.ao );
     vk_destroy_render_pass( &vk.render_pass.main );
     vk_destroy_render_pass( &vk.render_pass.bloom.extract );
     vk_destroy_render_pass( &vk.render_pass.bloom.blend );

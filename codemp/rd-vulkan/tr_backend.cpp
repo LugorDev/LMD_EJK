@@ -159,6 +159,25 @@ to actually render the visible surfaces for this view
 =================
 */
 static void RB_BeginDrawingView( void ) {
+	// Sample once per view. The post pass and the opaque material shaders
+	// use the same local light direction in right/down/forward coordinates.
+	const viewParms_t &view = backEnd.viewParms;
+	Com_Memset(backEnd.materialLight, 0, sizeof(backEnd.materialLight));
+	VectorClear(backEnd.materialTint);
+	if ((r_vkMaterialDetail->integer >= 2 || (vk.aoActive && r_vkContactShadows->value > 0)) &&
+		!(backEnd.refdef.rdflags & RDF_NOWORLDMODEL) && view.portalView == PV_NONE &&
+		tr.world && tr.world->lightGridArray && tr.world->numGridArrayElements > 0) {
+		vec3_t eye, ambient, directed, light;
+		VectorCopy(view.ori.origin, eye);
+		if (R_LightForPoint(eye, ambient, directed, light) && VectorNormalize(light) > 0) {
+			backEnd.materialLight[0] = -DotProduct(light, view.ori.axis[1]);
+			backEnd.materialLight[1] = -DotProduct(light, view.ori.axis[2]);
+			backEnd.materialLight[2] = DotProduct(light, view.ori.axis[0]);
+			const float intensity = VectorLength(directed);
+			backEnd.materialLight[3] = intensity / (intensity + VectorLength(ambient) + 1.0f);
+			VectorScale(directed, 1.73205f / (intensity + 1.0f), backEnd.materialTint);
+		}
+	}
 
 	// sync with gl if needed
 	if ( r_finish->integer == 1 && !glState.finishCalled ) {
@@ -203,6 +222,7 @@ RB_RenderDrawSurfList
 ==================
 */
 void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
+    RuntimeProfileScope surfaceTiming(RuntimeStage::SurfaceDraw);
 	shader_t		*shader, *oldShader;
 	int				i, fogNum, oldFogNum, entityNum, oldEntityNum, dlighted, oldDlighted, reType, oldReType;
 	Vk_Depth_Range	depthRange;
@@ -869,13 +889,14 @@ static void RB_LightingPass( void )
 }
 #endif
 
+#include "vk_sprite_clock.h"
 static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParms_t *viewParms )
 {
 	// set
 	vkUniformCamera_t uniform = {};
 
 	Com_Memcpy( uniform.viewOrigin, refdef->vieworg, sizeof( vec3_t) );
-	uniform.viewOrigin[3] = refdef->floatTime;
+	uniform.viewOrigin[3] = VK_SpriteTime(refdef->floatTime);
 
 	/*
 	const float* p = viewParms->projectionMatrix;
@@ -899,6 +920,12 @@ static void vk_update_entity_light_constants( vkUniformEntity_t &uniform, const 
 	VectorCopy(refEntity->lightDir, uniform.localLightOrigin);
 
 	uniform.localLightOrigin[3] = 0.0f;
+	if (refEntity->e.ghoul2 && !(backEnd.refdef.rdflags & RDF_NOWORLDMODEL))
+		uniform.directedLight[3]=r_vkCharacter->value;
+#ifdef USE_PMLIGHT
+	if (refEntity->e.ghoul2 && refEntity->lightingCalculated && r_vkSaberLighting->integer == 2)
+		Com_Memcpy(uniform.bladeSamples, refEntity->bladeSamples, sizeof(uniform.bladeSamples));
+#endif
 }
 
 static void vk_update_entity_matrix_constants( vkUniformEntity_t &uniform, const trRefEntity_t *refEntity )
@@ -1044,6 +1071,13 @@ const void	*RB_DrawSurfs( const void *data ) {
 #endif
 
 	RB_UpdateUniformConstants( &backEnd.refdef, &backEnd.viewParms );
+#if defined(USE_PMLIGHT) && defined(USE_VBO_GHOUL2)
+    {
+        RuntimeProfileScope lampTiming(RuntimeStage::LampShadows);
+        RB_BuildLampShadow(cmd->drawSurfs, cmd->numDrawSurfs);
+    }
+	RB_PrepareWorldLighting(cmd->drawSurfs,cmd->numDrawSurfs);
+#endif
 
 	// clear the z buffer, set the modelview, etc
 	RB_BeginDrawingView();

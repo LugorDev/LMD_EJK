@@ -2,6 +2,9 @@
 #extension GL_GOOGLE_include_directive : enable
 
 #include "global.h"
+#ifdef USE_VBO_GHOUL2
+layout(push_constant) uniform Costume { layout(offset = 64) vec4 costume; };
+#endif
 
 #if defined (USE_FOG)
 	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UBO {
@@ -43,7 +46,30 @@
 
 	layout(location = 7) in vec4 var_Normal;
 	layout(location = 8) in vec4 var_LightDir;
-	//layout(location = 9) in vec4 var_ViewDir;
+	#ifdef USE_VBO_GHOUL2
+	layout(location = 9) in vec3 bladePosition;
+	#ifndef USE_FOG
+	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_CAMERA_BINDING) uniform Camera {
+		vkUniformCamera_t u_camera;
+	};
+	#endif
+	vec3 bladeIrradiance(vec3 n) {
+		vec3 energy = vec3(0.0);
+		for (int i = 0; i < 6; i += 3) {
+			vec4 start = u_entity.bladeSamples[i];
+			if (start.w <= 0.0) break;
+			vec4 segment = u_entity.bladeSamples[i+1];
+			vec3 delta = start.xyz - bladePosition;
+			float along = clamp(-dot(delta,segment.xyz)*segment.w,0.0,1.0);
+			delta += along * segment.xyz;
+			float d2 = dot(delta,delta);
+			float falloff = max(0.0, 1.0 - d2/(start.w*start.w));
+			float wrap = clamp(0.22 + 0.78*dot(delta,n)*inversesqrt(d2+1.0),0.0,1.0);
+			energy += u_entity.bladeSamples[i+2].rgb * wrap * falloff*falloff / (1.0 + d2/720.0);
+		}
+		return 1.35 * energy / (1.0 + energy);
+	}
+	#endif
 #endif
 
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
@@ -74,6 +100,14 @@ layout(set = VK_DESC_FOG_COLLAPSE, binding = 0) uniform sampler2D fog_texture;
 	#endif
 #endif
 
+#if !defined(USE_TX1) && !defined(USE_TX2) && !defined(USE_VBO_MODEL) && !defined(USE_DF)
+layout(push_constant) uniform Film {
+    layout(offset = 64) vec4 film;
+    layout(offset = 80) vec4 environment;
+    layout(offset = 96) vec4 upSky;
+    layout(offset = 112) vec4 solarDir;
+};
+#endif
 layout(location = 1) centroid in vec2 frag_tex_coord0;
 #ifdef USE_TX1
 layout(location = 2) centroid in vec2 frag_tex_coord1;
@@ -121,20 +155,214 @@ layout (constant_id = 11) const int acff = 0; // NONE, RGB, RGBA, ALPHA
 #include "common/fog.glsl"
 #include "common/color.glsl"
 
+#if defined(USE_TX1) && !defined(USE_TX2) && !defined(USE_VBO_MODEL)
+#define WORLD_DETAIL
+layout(push_constant) uniform Surface {
+	layout(offset = 64) vec4 material;
+	layout(offset = 80) vec4 localLight;
+	layout(offset = 96) vec4 lightTint;
+	layout(offset = 112) vec4 screenCenter;
+};
+
+layout(set = VK_DESC_TEXTURE2, binding = 0) uniform sampler2D heightTex;
+
+// White is high. Explicit gradients keep mip selection stable across ray exits.
+// Packed data textures have normal XY and roughness on the left,
+ // height, metallic and occlusion on the right. Keep taps inside each half.
+vec3 packedData(vec2 uv,vec2 dx,vec2 dy,float side) {
+	vec2 factor=vec2(0.5,1.0);
+	float margin=min(0.22,max(1.0/float(textureSize(heightTex,0).x),max(abs(dx.x),abs(dy.x))));
+	vec2 tc=vec2(clamp(fract(uv.x)*0.5,margin,0.5-margin)+side,uv.y);
+	return textureGrad(heightTex,tc,dx*factor,dy*factor).rgb;
+}
+float surfaceHeight(vec2 uv, vec2 dx, vec2 dy) {
+	if (lightTint.w > 1.0) return packedData(uv,dx,dy,0.5).r;
+	if (lightTint.w > 0.0) return textureGrad(heightTex, uv, dx, dy).r;
+	return dot(textureGrad(texture0, uv, dx, dy).rgb, vec3(0.2126,0.7152,0.0722));
+}
+
+vec2 parallaxUV(vec2 uv, vec2 dx, vec2 dy) {
+	vec2 size = vec2(textureSize(texture0,0));
+	float footprint = max(length(dx*size),length(dy*size));
+	vec2 xy = (gl_FragCoord.xy-abs(screenCenter.xy))/max(material.zw,vec2(1.0));
+	vec2 g = vec2(dFdx(gl_FragCoord.w),dFdy(gl_FragCoord.w))*material.zw/max(gl_FragCoord.w,1e-5);
+	// Evaluate derivatives before any divergent exit.
+	if (footprint >= 2.6) return uv;
+	vec3 normal = normalize(vec3(-g,dot(g,xy)-1.0));
+	float nv = clamp(dot(normal,-normalize(vec3(xy,1.0))),0.0,1.0);
+	float fade = (1.0-smoothstep(0.8,2.6,footprint))*smoothstep(0.08,0.32,nv);
+	vec2 tangent = normal.xy - xy*normal.z;
+	vec2 direction = (dx*tangent.x+dy*tangent.y)*size;
+	float depth = screenCenter.w * material.x * (lightTint.w > 0.0 ? 9.0 : 4.5);
+	vec2 span = direction / max(length(direction),1e-5) / size *
+		(depth*fade*min(1.8,sqrt(max(0.0,1.0-nv*nv))/max(nv,0.2)));
+	if (dot(span*size,span*size)<0.0001) return uv;
+	// Center relief around the original polygon so mortar recedes and ridges rise.
+	vec2 start = uv - 0.5*span;
+	float prev = 1.0 - surfaceHeight(start,dx,dy);
+	for (int i=1; i<=8; ++i) {
+		float t = float(i)*0.125;
+		float gap = 1.0 - surfaceHeight(start+t*span,dx,dy) - t;
+		if (gap <= 0.0) return start+span*(t-0.125*(-gap)/max(prev-gap,1e-6));
+		prev = gap;
+	}
+	return start + span;
+}
+
+vec3 detailSurface(vec3 shaded, vec2 uv, vec3 albedo) {
+	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+	vec2 dx = dFdx(frag_tex_coord0), dy = dFdy(frag_tex_coord0);
+	vec2 size = vec2(textureSize(texture0, 0));
+	vec2 du = dx * size, dv = dy * size;
+	float footprint = max(length(du), length(dv));
+	float fade = 1.0 - smoothstep(1.0, 4.0, footprint);
+	vec2 stepUV = 1.35 / size;
+	// Symmetric taps in texture space keep grooves aligned when the camera rolls.
+	// The center tap already exists for both packed and albedo-derived relief.
+	int testMode = (screenCenter.x < 0.0 ? 1 : 0) + (screenCenter.y < 0.0 ? 2 : 0);
+	float authored = clamp(lightTint.w-1.0,0.0,1.0);
+	vec3 hma = vec3(0.5,0,1);
+	float h;
+	if (lightTint.w > 1.0) {
+		hma = packedData(uv,dx,dy,0.5);
+		h = hma.r;
+		if (testMode == 1) hma.z = 1.0;
+	} else if (lightTint.w > 0.0) {
+		h = textureGrad(heightTex,uv,dx,dy).r;
+	} else {
+		h = dot(albedo,luma);
+	}
+	float west = surfaceHeight(uv - vec2(stepUV.x, 0),dx,dy);
+	float east = surfaceHeight(uv + vec2(stepUV.x, 0),dx,dy);
+	float north = surfaceHeight(uv - vec2(0, stepUV.y),dx,dy);
+	float south = surfaceHeight(uv + vec2(0, stepUV.y),dx,dy);
+	float cavity = clamp(h - 0.25 * (west + east + north + south), -0.18, 0.12);
+	vec2 slope = vec2(east - west, south - north);
+	vec3 nr=vec3(0.5,0.5,0.6);
+	if (authored>0.0) {
+		nr=packedData(uv,dx,dy,0.0);
+		slope=mix(slope,0.8*slope-0.8*(nr.xy*2.0-1.0),authored);
+		shaded*=mix(1.0,clamp(hma.z,0.45,1.0),authored*fade);
+	}
+	float edge = clamp(dot(slope, vec2(-0.45, -0.85)), -0.2, 0.2);
+	float relief = material.x * fade * (1.7 * cavity + 0.72 * edge);
+	// Approximate the grazing angle from the perspective depth slope.
+	vec2 grad = vec2(dFdx(gl_FragCoord.w), dFdy(gl_FragCoord.w));
+	grad *= material.zw / max(abs(gl_FragCoord.w), 1e-5);
+	float grazing = 1.0 - inversesqrt(1.0 + dot(grad, grad));
+	float illumination = max(dot(shaded, luma), 0.0);
+	bool layered = material.y < 0.0;
+	float gloss = abs(material.y);
+	float sheen = gloss * grazing * grazing * (0.25 + 0.75 * h);
+	vec3 highlight = vec3(0.0);
+	if (localLight.w > 0.0) {
+		// Differentiate the perspective ray analytically. The reciprocal depth
+		// gradient gives a plane normal even when the mesh lacks tangents.
+		vec2 xy = (gl_FragCoord.xy - abs(screenCenter.xy)) / max(material.zw,vec2(1.0));
+		vec3 ray = vec3(xy,1.0);
+		vec3 normal = normalize(vec3(-grad, dot(grad,xy) - 1.0));
+		vec2 bumps = vec2(dot(du,slope),dot(dv,slope)) / max(footprint,0.2);
+		vec3 perturb = vec3(bumps, -dot(bumps,xy));
+		vec3 N = normalize(normal + perturb * (0.65 * material.x * fade));
+		vec3 V = -normalize(ray);
+		vec3 L = localLight.xyz;
+		vec3 H = L + V;
+		H *= inversesqrt(max(dot(H,H),1e-6));
+		float metal = smoothstep(0.21,0.30,gloss);
+		float polish = smoothstep(0.018,0.30,gloss);
+		float rough = clamp(0.82 - 0.46*polish + 0.2*abs(cavity) + 0.12*(1.0-fade),0.34,0.95);
+		metal=mix(metal,hma.y,authored);
+		if (testMode != 2) rough=mix(rough,clamp(nr.z,0.25,0.96),authored*fade);
+		// Broaden sub-pixel highlights before they start to shimmer.
+		rough=min(0.98,sqrt(rough*rough+0.14*smoothstep(0.65,3.0,footprint)));
+		if (layered) {
+			// Broaden steep relief as its footprint grows to reduce sparkle.
+			vec2 filtered = nr.xy*2.0-1.0;
+			float variance = min(0.22, dot(filtered,filtered)*0.20
+				+ dot(slope,slope)*0.08)*smoothstep(0.45,2.4,footprint);
+			rough = sqrt(min(0.96,rough*rough+variance));
+		}
+		float a2 = rough*rough*rough*rough;
+		float nh = max(dot(N,H),0.0);
+		float nl = max(dot(N,L),0.0);
+		float nv = clamp(dot(N,V),0.0,1.0);
+		float denom = 1.0 + nh*nh*(a2-1.0);
+		float distribution = a2 / max(3.141593*denom*denom,0.0001);
+		float k = (rough+1.0)*(rough+1.0)*0.125;
+		float visibility = nl / (4.0*mix(nl,1.0,k)*mix(nv,1.0,k));
+		vec3 f0 = mix(vec3(0.04),clamp(shaded / max(illumination,0.02),0.2,1.4)*0.42,metal);
+		if (layered) {
+			// Conductor tint comes from the diffuse texture, independent of
+			// baked lamp color. Assume a neutral dielectric for paint and stone.
+			vec3 pigment=clamp(albedo,0.0,1.0);
+			f0=mix(vec3(0.04),mix(vec3(0.32),pigment,0.73),metal);
+		}
+		vec3 F = f0 + (1.0-f0)*pow(1.0-clamp(dot(V,H),0.0,1.0),5.0);
+		vec3 specular = distribution * visibility * F;
+		highlight = lightTint.rgb * localLight.w * smoothstep(0.0,0.18,illumination)
+			* (specular / (1.0 + 3.5*specular));
+		// Preserve baked lighting. Only add the difference due to local relief.
+		relief += localLight.w * (nl - max(dot(normal,L),0.0)) * 0.75;
+		sheen *= 0.5;
+		if (layered) {
+			float facing = max(dot(normal,L),0.0);
+			float edgeF = pow(1.0-nv,5.0);
+			float broad = (0.50+0.50*nl)*rough;
+			float light = smoothstep(0.012,0.19,illumination);
+			// Preserve baked diffuse illumination in shadow. Limit the added
+			// specular response near white, especially on worn painted panels.
+			vec3 headroom = clamp(1.0-shaded,0.0,1.0);
+			float ao = mix(1.0,clamp(hma.z,0.4,1.0),authored);
+			highlight *= ao*headroom*(0.78+0.55*metal+0.36*(1.0-rough));
+			highlight += light*localLight.w*lightTint.rgb*headroom*ao*
+				(0.085*broad*F+0.12*f0*edgeF*(1.0-rough));
+			sheen *= (1.0-rough)*(0.35+0.65*metal);
+			// The lightmap already contains diffuse room light. Preserve more of
+			// it on rough packed metals where the specular lobe is spread out.
+			float loss = mix(0.16, 0.045, authored * smoothstep(0.25, 0.60, rough));
+			if (testMode != 3) shaded *= 1.0-loss*metal*facing*localLight.w;
+			// Remove the fixed texture-space rim when a map light is available.
+			relief -= material.x*fade*0.72*edge;
+			relief = clamp(relief,-0.46,0.42);
+		}
+	}
+	float contrast = mix(0.89, 1.11, smoothstep(0.03, 0.36, illumination));
+	vec3 result = max(vec3(0.0), shaded * contrast * (1.0 + relief) + highlight +
+		sheen * smoothstep(0.0, 0.15, illumination) * vec3(0.85, 0.93, 1.0));
+	// Preserve hue and leave headroom for fog and additive light on bright stone.
+	if (layered) {
+		float peak = max(result.r, max(result.g, result.b));
+		if (peak > 0.60) {
+			float over = peak - 0.60;
+			result *= (0.60 + over / (1.0 + 3.4 * over)) / peak;
+		}
+	}
+	return result;
+}
+#endif
+
 void main() {
 	vec4 diffuse;
 	float attenuation;
 	vec3 lightColor, ambientColor;
 	vec3 L, N;
+#ifdef WORLD_DETAIL
+	vec2 surfaceUV = frag_tex_coord0;
+	vec2 dx0 = dFdx(surfaceUV), dy0 = dFdy(surfaceUV);
+	if (screenCenter.w > 0.0 && material.x > 0.0 && tex_mode == 0) surfaceUV = parallaxUV(surfaceUV,dx0,dy0);
+	vec4 albedoSample = textureGrad(texture0,surfaceUV,dx0,dy0);
+#else
+	vec4 albedoSample = texture(texture0,frag_tex_coord0);
+#endif
 
 #ifdef USE_FIXED_COLOR
 	const vec4 frag_color = vec4(identity_color, identity_color,identity_color, identity_alpha);
-	vec4 color0 = texture(texture0, frag_tex_coord0) * frag_color;
+	vec4 color0 = albedoSample * frag_color;
 #else
 #ifdef USE_CLX_IDENT
-	vec4 color0 = texture(texture0, frag_tex_coord0);
+	vec4 color0 = albedoSample;
 #else
-	vec4 color0 = texture(texture0, frag_tex_coord0) * frag_color0;
+	vec4 color0 = albedoSample * frag_color0;
 #endif
 #endif
 
@@ -449,6 +677,22 @@ void main() {
 #endif // !USE_CL1
 #endif // !USE_TX1
 
+#ifdef WORLD_DETAIL
+	if (tex_mode == 0 && screenCenter.z > 0.0) {
+		// Lift low baked irradiance using the original albedo. Black paint
+		// stays black and bright lightmaps keep their existing exposure.
+		const vec3 weights = vec3(0.2126,0.7152,0.0722);
+		float y = max(dot(base.rgb,weights),0.0);
+		float albedo = max(dot(color0.rgb,weights),0.025);
+		float light = clamp(y/albedo,0.0,1.0);
+		float mask = (1.0-smoothstep(0.08,0.52,y)) * (1.0-smoothstep(0.28,0.90,light));
+		float lift = (sqrt(light) - light) * 0.62 * mask * screenCenter.z;
+		vec3 tint = clamp(base.rgb/max(y,0.025),vec3(0.5),vec3(1.6));
+		base.rgb += lift * mix(color0.rgb,tint*albedo,0.48);
+	}
+	if (material.x > 0.0 && tex_mode == 0) base.rgb = detailSurface(base.rgb,surfaceUV,albedoSample.rgb);
+#endif
+
 #ifdef USE_ATEST
 	if (alpha_to_coverage != 0) {
 		if (alpha_test_func == 1) {
@@ -471,26 +715,112 @@ void main() {
 
 #if !defined(USE_TX1) && !defined(USE_TX2)
 	base = color0;
+#if !defined(USE_VBO_MODEL) && !defined(USE_DF)
+	// Recover a tangent plane from reciprocal depth. Water ripples follow
+	// the material UV rather than the viewport. Keep authored transparency.
+	if(film.x != 0.0) {
+		float z=1.0/max(gl_FragCoord.w,0.00001);
+		vec3 P=vec3((gl_FragCoord.xy-film.zw)/max(environment.w,1.0),1.0)*z;
+		vec3 N=cross(dFdx(P),dFdy(P));
+		N*=inversesqrt(max(dot(N,N),1e-12));
+		vec3 V=normalize(P);
+		if(film.x>0.0) {
+			vec2 phase=frag_tex_coord0*vec2(23.0,33.0)+film.y*vec2(1.7,-1.2);
+			// Texture-space variation projected onto the moving tangent frame.
+			vec2 dx=dFdx(frag_tex_coord0),dy=dFdy(frag_tex_coord0);
+			vec3 U=cross(dFdy(P),N), W=cross(N,dFdx(P));
+			vec3 T=U*dx.x+W*dy.x, B=U*dx.y+W*dy.y;
+			float attenuation=1.0-smoothstep(0.012,0.07,max(length(dx),length(dy)));
+			vec2 wave=sin(phase+cos(phase.yx))+0.35*cos(phase.yx*1.41+film.y);
+			if(solarDir.w>0.0) {
+				// Different wavelengths travel at different speeds. Integrate
+				// the slopes in the texture basis so the ripples stay on water.
+				vec2 p=frag_tex_coord0;
+				vec2 a=vec2(0.8,0.6), b=vec2(-0.6,0.8);
+				vec2 swell=a*cos(15.0*dot(a,p)-1.18*film.y)
+					+0.58*b*cos(41.0*dot(b,p)-1.97*film.y);
+				vec2 fine=vec2(0.28,-0.96);
+				swell+=0.32*fine*cos(93.0*dot(fine,p)-2.94*film.y)*attenuation;
+				wave=mix(wave,1.35*swell+0.26*wave,solarDir.w);
+			}
+			N+=0.046*attenuation*(T*wave.x+B*wave.y)*inversesqrt(max(dot(T,T)+dot(B,B),1e-12));
+			N*=inversesqrt(max(dot(N,N),1e-12));
+		}
+		float f=pow(1.0-clamp(abs(dot(V,N)),0.0,1.0),5.0);
+		vec3 R=reflect(V,N);
+		float shine=pow(clamp(dot(R,environment.xyz),0.0,1.0),32.0);
+		if(film.x>0.0) {
+			float sky=upSky.w*smoothstep(-0.1,0.65,dot(R,upSky.xyz));
+			float sun=pow(clamp(dot(R,solarDir.xyz),0.0,1.0),82.0);
+			base.rgb=mix(base.rgb,vec3(0.40,0.56,0.69),sky*film.x*(0.1+0.5*f));
+			base.rgb+=vec3(1.0,0.87,0.64)*sky*sun*film.x*0.65;
+			if(solarDir.w>0.0) {
+				float amount=solarDir.w*film.x;
+				float glint=pow(clamp(dot(R,solarDir.xyz),0.0,1.0),260.0);
+				base.rgb*=1.0-amount*(1.0-f)*vec3(0.14,0.048,0.018);
+				base.rgb+=clamp(1.0-base.rgb,0.0,1.0)*amount*sky*
+					(vec3(0.10,0.14,0.18)*f+vec3(0.48,0.39,0.26)*glint);
+			}
+		}
+		base.rgb+=vec3(0.68,0.82,1.0)*abs(film.x)*(0.035+0.32*f+0.36*shine);
+	}
+#endif
 #endif
 
 #if !defined(USE_CLX_IDENT) && defined(USE_VBO_MODEL)
 	L = var_LightDir.xyz;
 	float sqrLightDist = dot(L, L);
-	L /= sqrt(sqrLightDist);
+	L *= inversesqrt(max(sqrLightDist,1e-8));
 
 	if ( needsShading( u_global.bundle[0].rgbGen ) ) {
 		lightColor = ( u_entity.directedLight.xyz * 1.2 ) * base.rgb;
 		ambientColor = ( u_entity.ambientLight.rgb ) * base.rgb;
 
-		vec3 nL = normalize( L );
+		vec3 nL = L;
 		float LdotL = dot( L, L );
-		attenuation = CalcLightAttenuation( float( var_LightDir.w > 0.0 ), var_LightDir.w / LdotL );
+		attenuation = CalcLightAttenuation( float( var_LightDir.w > 0.0 ), var_LightDir.w / max(LdotL,1e-8) );
 
 		float NdotL = clamp( dot( var_Normal.xyz, L ), 0.001, 1.0 );
 		vec3 diffuse = max( dot( var_Normal.xyz, nL ), 0.5 ) * vec3( 1.7 );
 
 		vec3 color = lightColor * ( attenuation * NdotL );
 		color += ambientColor * diffuse;
+#ifdef USE_VBO_GHOUL2
+		if (u_entity.directedLight.w > 0.0) {
+			vec3 faceN=var_Normal.xyz*inversesqrt(max(dot(var_Normal.xyz,var_Normal.xyz),1e-6));
+			vec3 V=u_camera.viewOrigin.xyz-bladePosition;
+			V*=inversesqrt(max(dot(V,V),1e-6));
+			vec3 halfDir=V+nL;
+			halfDir*=inversesqrt(max(dot(halfDir,halfDir),1e-6));
+			float rim=pow(1.0-clamp(dot(faceN,V),0.0,1.0),3.0);
+			vec4 masks=min(costume,vec4(1.0));
+			float skin=masks.x, hair=masks.y, metal=masks.z, cloth=masks.w;
+			float secondary=clamp(dot(costume-masks,vec4(1.0)),0.0,1.0);
+			float nh=clamp(dot(faceN,halfDir),0.0,1.0);
+			float gloss=28.0+52.0*metal-16.0*cloth-9.0*skin;
+			float sheen=pow(nh,gloss);
+			float key=clamp(dot(faceN,nL),0.0,1.0);
+			vec3 tint=mix(vec3(1),clamp(base.rgb*1.6,0.25,1.0),metal);
+			vec3 edge=ambientColor*rim*(0.23+0.55*cloth+0.65*hair);
+			vec3 wrap=base.rgb*vec3(1.0,0.61,0.42)*skin*(1.0-key)*0.065;
+			float shine=sheen*(0.075+0.30*metal-0.058*cloth)+rim*(0.065+0.14*hair);
+			vec3 bounce=base.rgb*(0.03+0.04*cloth)*max(0.0,1.0-key);
+			color+=u_entity.directedLight.w*(u_entity.directedLight.rgb*key*shine*tint+edge+wrap+bounce);
+			if(secondary>0.0) {
+				float wrapKey=clamp((dot(faceN,nL)+0.38)/1.38,0.0,1.0);
+				vec3 warmth=base.rgb*vec3(0.48,0.17,0.10)*skin*max(0.0,wrapKey-key);
+				float grazing=1.0-clamp(dot(faceN,V),0.0,1.0);
+				float fuzz=cloth*0.18*grazing*grazing*(0.25+0.75*wrapKey);
+				float coat=metal*(0.15*pow(nh,12.0)+0.30*pow(nh,160.0));
+				float hairLight=hair*(0.16*pow(nh,32.0)+0.12*rim);
+				vec3 lit=u_entity.directedLight.rgb*(warmth+tint*(coat+hairLight)*key);
+				color+=secondary*u_entity.directedLight.w*clamp(1.0-color,0.0,1.0)*
+					(lit+fuzz*mix(ambientColor,base.rgb,0.38));
+			}
+		}
+		if (u_entity.bladeSamples[0].w > 0.0)
+			color += base.rgb * bladeIrradiance(var_Normal.xyz * inversesqrt(max(dot(var_Normal.xyz,var_Normal.xyz),1e-6)));
+#endif
 
 		base.rgb = color;
 	}

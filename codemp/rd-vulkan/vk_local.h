@@ -114,7 +114,7 @@ extern vkLoadStats_t vkLoadStats;
 // depth (3), refraction extract (1), SSAA capture (1), glow MSAA (1), plus
 // bloom and glow chains, each containing one extract and two images per blur.
 // This inclusive bound also covers one dedicated memory allocation per image.
-#define MAX_ATTACHMENTS_IN_POOL			( 9 + 2 * ( 1 + VK_NUM_BLUR_PASSES * 2 ) )
+#define MAX_ATTACHMENTS_IN_POOL			( 12 + 2 * ( 1 + VK_NUM_BLUR_PASSES * 2 ) )
 
 #define GLOBAL_SHADER_C
 #include "shaders/glsl/global.h"
@@ -450,6 +450,7 @@ typedef union floatint_u
 } floatint_t;
 
 typedef struct vk_storage_buffer_s {
+	uint32_t size;
 	VkBuffer			buffer;
 	byte				*buffer_ptr;
 	VkDeviceMemory		memory;
@@ -700,6 +701,18 @@ typedef struct {
 #endif
 
 	VkDescriptorSet	color_descriptor;
+	VkDescriptorSet ao_descriptor;
+	vk_storage_buffer_t worldLight[NUM_COMMAND_BUFFERS];
+	bool worldLightReady;
+	VkImage sceneCopy;
+	VkImageView sceneCopyView;
+	VkDescriptorSet sceneCopyDescriptor;
+    VkImage previousColor, previousDepth;
+    VkImageView previousColorView, previousDepthView, previousDepthSample;
+    VkDescriptorSet previousColorSet, previousDepthSet;
+    bool temporalValid;
+	VkImageView ao_depth_view;
+	qboolean aoActive;
 	VkDescriptorSet bloom_image_descriptor[1 + VK_NUM_BLUR_PASSES * 2];
 	VkDescriptorSet dglow_image_descriptor[1 + VK_NUM_BLUR_PASSES * 2];
 
@@ -745,7 +758,8 @@ typedef struct {
 			VkSubpassDependency present_final;
 		} subpass_deps;
 
-		vkRenderPass_t main;
+		vkRenderPass_t ao;
+	vkRenderPass_t main;
 		vkRenderPass_t gamma;
 		vkRenderPass_t screenmap;
 		vkRenderPass_t capture;
@@ -777,7 +791,8 @@ typedef struct {
 
 	// framebuffers
 	struct {
-		VkFramebuffer main[MAX_SWAPCHAIN_IMAGES];
+		VkFramebuffer ao;
+	VkFramebuffer main[MAX_SWAPCHAIN_IMAGES];
 		VkFramebuffer gamma[MAX_SWAPCHAIN_IMAGES];
 		VkFramebuffer screenmap;
 		VkFramebuffer capture;
@@ -862,6 +877,7 @@ typedef struct {
 	VkPipelineLayout pipeline_layout_blend;			// post-processing
 
 	VkPipeline gamma_pipeline;
+	VkPipeline ao_pipeline;
 	VkPipeline bloom_extract_pipeline;
 	VkPipeline bloom_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
 	VkPipeline bloom_blend_pipeline;
@@ -948,7 +964,8 @@ typedef struct {
 		VkShaderModule color_vs;
 		VkShaderModule color_fs;
 
-		VkShaderModule bloom_fs;
+		VkShaderModule ao_fs;
+	VkShaderModule bloom_fs;
 		VkShaderModule blur_fs;
 		VkShaderModule blend_fs;
 
@@ -1088,6 +1105,10 @@ void		vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
 	VkSurfaceKHR surface, VkSurfaceFormatKHR surface_format, VkSwapchainKHR *swapchain);
 
 // frame
+void vk_ambient_timestamp(bool end);
+void vk_clear_ambient_times();
+void vk_report_ambient_times();
+void vk_destroy_ambient_queries();
 qboolean	vk_begin_frame( void );
 void		vk_end_frame( void );
 void		vk_present_frame( void );
@@ -1160,13 +1181,13 @@ void		vk_bind_index_buffer( VkBuffer buffer, uint32_t offset, VkIndexType type =
 void		vk_bind_index( void );
 void		vk_bind_index_ext( const int numIndexes, const uint32_t *indexes );
 void		vk_bind_pipeline( uint32_t pipeline );
-void		vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed );
+void		vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed, bool hasSurface = false );
 void		vk_draw_dot( uint32_t storage_offset );
 void		vk_bind_geometry( uint32_t flags );
 void		vk_bind_lighting( int stage, int bundle );
 void		vk_reset_descriptor( int index);
 void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer );
-void		vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name );
+void		vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name, bool local = false );
 void		vk_update_descriptor_offset( int index, uint32_t offset );
 void		vk_init_descriptors( void );
 void		vk_create_vertex_buffer( VkDeviceSize size );

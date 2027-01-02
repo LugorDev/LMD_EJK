@@ -185,6 +185,7 @@ void vk_create_shader_modules( void )
     VK_SET_OBJECT_NAME(vk.shaders.dot_vs, "dot vertex module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
     VK_SET_OBJECT_NAME(vk.shaders.dot_fs, "dot fragment module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
 
+    vk.shaders.ao_fs = SHADER_MODULE(ao_frag_spv);
     vk.shaders.bloom_fs = SHADER_MODULE(bloom_frag_spv);
     vk.shaders.blur_fs = SHADER_MODULE(blur_frag_spv);
     vk.shaders.blend_fs = SHADER_MODULE(blend_frag_spv);
@@ -300,6 +301,7 @@ void vk_destroy_shader_modules( void )
     qvkDestroyShaderModule(vk.device, vk.shaders.dot_vs, NULL);
     qvkDestroyShaderModule(vk.device, vk.shaders.dot_fs, NULL);
 
+    qvkDestroyShaderModule(vk.device, vk.shaders.ao_fs, NULL);
     qvkDestroyShaderModule(vk.device, vk.shaders.bloom_fs, NULL);
     qvkDestroyShaderModule(vk.device, vk.shaders.blur_fs, NULL);
     qvkDestroyShaderModule(vk.device, vk.shaders.blend_fs, NULL);

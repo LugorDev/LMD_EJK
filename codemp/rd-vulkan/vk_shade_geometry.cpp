@@ -22,8 +22,65 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+extern cvar_t *r_vkShadowFill, *r_vkMaterialTest;
 #include "vk_runtime_profile.h"
 #include "vk_memory_requirements.h"
+
+// Parameters are relief strength, grazing sheen and focal lengths in pixels.
+// Push zero for non-world draws sharing the double-texture shader.
+static void vk_surface_params(const shaderStage_t *stage) {
+	vec4_t data[4] = {};
+	float *params = data[0];
+	image_t *height = tr.whiteImage;
+	if ((r_vkMaterialDetail->integer || r_vkShadowFill->value > 0) && !backEnd.projection2D && !backEnd.isGlowPass &&
+		!r_lightmap->integer && !r_fullbright->integer && !tess.shader->isSky &&
+		tess.shader->sort == SS_OPAQUE && stage->bundle[1].isLightmap &&
+		!stage->bundle[0].isLightmap && stage->mtEnv == GL_MODULATE) {
+		data[3][2] = r_vkShadowFill->value;
+		if (r_vkMaterialDetail->integer) switch (tess.shader->surfaceFlags & MATERIAL_MASK) {
+		case MATERIAL_SOLIDMETAL: case MATERIAL_HOLLOWMETAL: case MATERIAL_COMPUTER:
+			params[0] = 0.65f; params[1] = 0.30f; break;
+		case MATERIAL_MARBLE: case MATERIAL_TILES: case MATERIAL_ICE:
+			params[0] = 0.48f; params[1] = 0.21f; break;
+		case MATERIAL_ROCK: case MATERIAL_CONCRETE: case MATERIAL_GRAVEL: case MATERIAL_DIRT:
+			params[0] = 1.15f; params[1] = 0.018f; break;
+		default:
+			params[0] = 0.78f; params[1] = 0.065f; break;
+		}
+		// All sheen values are positive. Use the sign to select the new
+		// response without changing the existing push constant layout.
+		if (r_vkMaterialDetail->integer == 3) params[1] = -params[1];
+		const viewParms_t &view = backEnd.viewParms;
+		params[2] = 0.5f * view.viewportWidth * fabsf(view.projectionMatrix[0]);
+		params[3] = 0.5f * view.viewportHeight * fabsf(view.projectionMatrix[5]);
+		if (params[0] && (r_vkParallax->value > 0 || r_vkSurfaces->value > 0) && !stage->bundle[0].isVideoMap &&
+			stage->bundle[0].numImageAnimations <= 1 && view.viewportWidth == glConfig.vidWidth &&
+			view.viewportHeight == glConfig.vidHeight && !(stage->stateBits & GLS_ATEST_BITS)) {
+			data[3][0] = view.viewportWidth * 0.5f;
+			data[3][1] = view.viewportHeight * 0.5f;
+			data[3][3] = r_vkParallax->value;
+			if (tess.shader->heightMap && (!tess.shader->packedSurface || r_vkSurfaces->value > 0)) {
+				height = tess.shader->heightMap;
+				data[2][3] = tess.shader->packedSurface ? 1.0f + r_vkSurfaces->value : 1.0f;
+			}
+		}
+		if (r_vkMaterialDetail->integer >= 2 && backEnd.materialLight[3] > 0 &&
+			view.viewportWidth == glConfig.vidWidth && view.viewportHeight == glConfig.vidHeight) {
+			Com_Memcpy(data[1], backEnd.materialLight, sizeof(vec4_t));
+			VectorCopy(backEnd.materialTint, data[2]);
+			data[3][0] = view.viewportWidth * 0.5f;
+			data[3][1] = view.viewportHeight * 0.5f;
+		}
+		// Encode diagnostic modes in the signs of positive viewport half extents.
+		if (params[1] < 0 && r_vkMaterialTest->integer) {
+			if (r_vkMaterialTest->integer & 1) data[3][0] *= -1;
+			if (r_vkMaterialTest->integer & 2) data[3][1] *= -1;
+		}
+	}
+	vk_update_descriptor(VK_DESC_TEXTURE2, height->descriptor_set);
+	qvkCmdPushConstants(vk.cmd->command_buffer, vk.pipeline_layout,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 64, sizeof(data), data);
+}
 
 static VkBuffer shade_bufs[10];
 static int bind_base;
@@ -133,7 +190,7 @@ static void vk_bind_attr( int index, unsigned int item_size, const void *src ) {
 
 	if (offset + size > vk.geometry_buffer_size) {
 		// schedule geometry buffer resize
-		vk.geometry_buffer_size_new = log2pad(offset + size, 1);
+		vk.geometry_buffer_size_new = MAX(vk.geometry_buffer_size_new, log2pad(offset + size, 1));
 	}
 	else {
 		vk.cmd->buf_offset[index] = offset;
@@ -150,7 +207,7 @@ uint32_t vk_tess_index( uint32_t numIndexes, const void *src ) {
 
 	if (offset + size > vk.geometry_buffer_size) {
 		// schedule geometry buffer resize
-		vk.geometry_buffer_size_new = log2pad(offset + size, 1);
+		vk.geometry_buffer_size_new = MAX(vk.geometry_buffer_size_new, log2pad(offset + size, 1));
 		return ~0U;
 	}
 	else {
@@ -461,11 +518,12 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer )
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_BONES_BINDING, sizeof(vkUniformBones_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_FOGS_BINDING, sizeof(vkUniformFog_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_GLOBAL_BINDING, sizeof(vkUniformGlobal_t) );
+	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_SHADOW_BINDING, VK_LAMP_SIZE * VK_LAMP_SIZE );
 
 	qvkUpdateDescriptorSets(vk.device, VK_DESC_UNIFORM_COUNT, desc, 0, NULL);
 }
 
-void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name )
+void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name, bool local )
 {
 	VkBufferCreateInfo desc;
 
@@ -476,12 +534,20 @@ void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const ch
 	desc.queueFamilyIndexCount = 0;
 	desc.pQueueFamilyIndices = NULL;
 
+	out->size = size;
 	desc.size = size;
 	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 
 	VK_CREATE_BUFFER(vk.device, &desc, &out->buffer, va( "%s buffer", name ));
 
-	vk_allocate_buffer_memory(out->buffer, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+	VkMemoryPropertyFlags flags=VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+	if(local) {
+		VkMemoryRequirements requirements;
+		vk_buffer_memory_requirements(out->buffer,&requirements);
+		if(vk_find_memory_type_lazy(requirements.memoryTypeBits,flags|VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,NULL)!=~0u)
+			flags|=VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+	}
+	vk_allocate_buffer_memory(out->buffer, flags,
 		&out->memory, va("%s memory", name));
 
 	VK_REQUIRE_SUCCESS( qvkMapMemory( vk.device, out->memory, 0, VK_WHOLE_SIZE, 0, (void**)&out->buffer_ptr) );
@@ -558,6 +624,26 @@ void vk_update_attachment_descriptors( void ) {
 			}
 		}
 
+		if (vk.aoActive) {
+			info.imageView = vk.sceneCopyView;
+			desc.dstSet = vk.sceneCopyDescriptor;
+			qvkUpdateDescriptorSets(vk.device, 1, &desc, 0, NULL);
+            info.imageView = vk.previousColorView ? vk.previousColorView : vk.sceneCopyView;
+            desc.dstSet = vk.previousColorSet;
+            qvkUpdateDescriptorSets(vk.device,1,&desc,0,NULL);
+			VkDescriptorImageInfo depth = {};
+			sd.gl_mag_filter = sd.gl_min_filter = GL_NEAREST;
+			depth.sampler = vk_find_sampler(&sd);
+			depth.imageView = vk.ao_depth_view;
+			depth.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			VkWriteDescriptorSet write = desc;
+			write.dstSet = vk.ao_descriptor;
+			write.pImageInfo = &depth;
+			qvkUpdateDescriptorSets(vk.device, 1, &write, 0, NULL);
+            depth.imageView = vk.previousDepthSample ? vk.previousDepthSample : vk.ao_depth_view;
+            write.dstSet = vk.previousDepthSet;
+            qvkUpdateDescriptorSets(vk.device,1,&write,0,NULL);
+		}
 		// dglow images
 		if ( vk.dglowActive )
 		{
@@ -625,6 +711,12 @@ void vk_init_descriptors( void ) {
 		alloc.pSetLayouts = &vk.set_layout_sampler;
 		VK_REQUIRE_SUCCESS( qvkAllocateDescriptorSets( vk.device, &alloc, &vk.color_descriptor ) );
 
+		if (vk.bloomActive) {
+			VK_REQUIRE_SUCCESS(qvkAllocateDescriptorSets(vk.device, &alloc, &vk.ao_descriptor));
+			VK_REQUIRE_SUCCESS(qvkAllocateDescriptorSets(vk.device, &alloc, &vk.sceneCopyDescriptor));
+            VK_REQUIRE_SUCCESS(qvkAllocateDescriptorSets(vk.device,&alloc,&vk.previousColorSet));
+            VK_REQUIRE_SUCCESS(qvkAllocateDescriptorSets(vk.device,&alloc,&vk.previousDepthSet));
+		}
 		// refraction
 		if ( vk.refractionActive )
 			VK_REQUIRE_SUCCESS( qvkAllocateDescriptorSets( vk.device, &alloc, &vk.refraction_extract_descriptor ) );
@@ -854,12 +946,8 @@ void vk_bind_descriptor_sets( void )
 
 	offset_count = 0;
 	if ( /*start == VK_DESC_STORAGE ||*/ start == VK_DESC_UNIFORM ) { // uniform offset or storage offset
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
-		offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
+		offset_count = VK_DESC_UNIFORM_COUNT;
+		Com_Memcpy(offsets, vk.cmd->descriptor_set.offset, sizeof(offsets));
 	}
 
 	count = end - start + 1;
@@ -914,12 +1002,18 @@ static void vk_update_depth_range( Vk_Depth_Range depth_range )
 	qvkCmdSetViewport( vk.cmd->command_buffer, 0, 1, &viewport );
 }
 
-void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed )
+void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed, bool hasSurface )
 {
 	// geometry buffer overflow happened this frame
 	if ( vk.geometry_buffer_size_new )
 		return;
 
+	if (!hasSurface) {
+		// Sprite, sky and other direct draws can share a single-texture pipeline.
+		const vec4_t clear[2] = {};
+		qvkCmdPushConstants(vk.cmd->command_buffer,vk.pipeline_layout,
+			VK_SHADER_STAGE_FRAGMENT_BIT,64,sizeof(clear),clear);
+	}
 	vk_bind_descriptor_sets();
 
 	// configure pipeline's dynamic state
@@ -986,6 +1080,47 @@ void vk_draw_dot( uint32_t storage_offset )
 
 	qvkCmdDraw( vk.cmd->command_buffer, tess.numVertexes, 1, 0, 0 );
 }
+
+#if defined(USE_PMLIGHT) && defined(USE_VBO_GHOUL2)
+// CPU-skinned meshes have no blade fragment shader. Evaluate the same
+// finite segments at the animated vertices before interpolating colors.
+static void RB_AddBladeLight(color4ub_t *colors, bool tinted)
+{
+	const trRefEntity_t *ent = backEnd.currentEntity;
+	if (vk.vboGhoul2Active || !ent || !ent->e.ghoul2 || !ent->lightingCalculated ||
+		ent->bladeSamples[0][0][3] <= 0.0f)
+		return;
+
+	for (int v = 0; v < tess.numVertexes; ++v) {
+		vec3_t pos, normal = {}, energy = {};
+		VectorCopy(ent->e.origin, pos);
+		for (int j = 0; j < 3; ++j) {
+			VectorMA(pos, tess.xyz[v][j], ent->e.axis[j], pos);
+			VectorMA(normal, tess.normal[v][j], ent->e.axis[j], normal);
+		}
+		VectorNormalize(normal);
+		for (const auto &blade : ent->bladeSamples) {
+			const float radius = blade[0][3];
+			if (radius <= 0.0f) break;
+			vec3_t delta;
+			VectorSubtract(blade[0], pos, delta);
+			const float t = Com_Clamp(0.0f, 1.0f, -DotProduct(delta, blade[1]) * blade[1][3]);
+			VectorMA(delta, t, blade[1], delta);
+			const float d2 = DotProduct(delta, delta);
+			if (d2 >= radius * radius) continue;
+			const float falloff = 1.0f - d2 / (radius * radius);
+			const float wrap = Com_Clamp(0.0f, 1.0f, 0.22f + 0.78f * DotProduct(delta, normal) / sqrtf(d2 + 1.0f));
+			const float scale = wrap * falloff * falloff / (1.0f + d2 / 720.0f);
+			VectorMA(energy, scale, blade[2], energy);
+		}
+		for (int j = 0; j < 3; ++j) {
+			const float tint = tinted ? ent->e.shaderRGBA[j] : 255.0f;
+			const float add = tint * 1.35f * energy[j] / (1.0f + energy[j]);
+			colors[v][j] = (byte)Com_Clamp(0.0f, 255.0f, colors[v][j] + add + 0.5f);
+		}
+	}
+}
+#endif
 
 void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, int forceRGBGen )
 {
@@ -1067,9 +1202,15 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 		break;
 	case CGEN_LIGHTING_DIFFUSE:
 		RB_CalcDiffuseColor( (unsigned char*) dest );
+#if defined(USE_PMLIGHT) && defined(USE_VBO_GHOUL2)
+		RB_AddBladeLight(dest, false);
+#endif
 		break;
 	case CGEN_LIGHTING_DIFFUSE_ENTITY:
 		RB_CalcDiffuseEntityColor( (unsigned char*) dest );
+#if defined(USE_PMLIGHT) && defined(USE_VBO_GHOUL2)
+		RB_AddBladeLight(dest, true);
+#endif
 		if (forceAlphaGen == AGEN_IDENTITY &&
 			backEnd.currentEntity->e.shaderRGBA[3] == 0xff
 			)
@@ -1331,12 +1472,11 @@ static uint32_t vk_push_uniform_global( const vkUniformGlobal_t *uniform )
 
 VkDrawIndexedIndirectCommand *vk_reserve_draw_indexed_indirect( uint32_t count, uint32_t *offset )
 {
-	uint32_t size = count * sizeof(VkDrawIndexedIndirectCommand);
-
 	*offset = vk.cmd->indirect_buffer_offset;
-
-	if (*offset + size > vk.indirect_buffer_size)
+	if (*offset > vk.indirect_buffer_size ||
+		count > (vk.indirect_buffer_size - *offset) / sizeof(VkDrawIndexedIndirectCommand))
 		return NULL;
+	const uint32_t size = count * sizeof(VkDrawIndexedIndirectCommand);
 
 	vk.cmd->indirect_buffer_offset += size;
 
@@ -1444,8 +1584,20 @@ static void vk_set_light_params( vkUniform_t *uniform, const dlight_t *dl ) {
 	{
 		vec4_t ab;
 		VectorSubtract(dl->transformed2, dl->transformed, ab);
-		ab[3] = 1.0f / DotProduct(ab, ab);
+		ab[3] = 1.0f / fmaxf(DotProduct(ab, ab), 1e-8f);
 		VectorCopy4(ab, uniform->lightVector);
+	} else {
+		// Local-space up, dotted with the direction toward the fixture.
+		for (int j = 0; j < 3; ++j) uniform->lightVector[j] = backEnd.ori.axis[j][2];
+		uniform->lightVector[3] = dl->ceiling ? -1.0f : 0.0f;
+		if (dl->ceiling && dl->shadowMask && backEnd.currentEntity == &tr.worldEntity) {
+			VectorCopy(dl->mDirection, uniform->lightVector);
+			uniform->lightVector[3] = -1.0f - dl->shadowMask;
+			uniform->lightPos[3] = dl->shadowStrength;
+		}
+        // Integer part is the shadow mask. Keep the fractional part below
+        // the existing -1.5 shadow threshold for unshadowed ceiling lamps.
+        if(dl->ceiling)uniform->lightVector[3]-=0.25f*dl->falloff;
 	}
 }
 #endif
@@ -2169,6 +2321,8 @@ void vk_lighting_pass( void )
 	if (tess.dlightUpdateParams) {
 		vk_set_fog_params(&uniform, &fog_stage);
 		vk_set_light_params(&uniform, tess.light);
+		vk_update_descriptor_offset(VK_DESC_UNIFORM_SHADOW_BINDING,
+			tess.light->ceiling && tess.light->shadowMask ? tess.light->shadowOffset : 0);
 
 		uniform_offset = vk_push_uniform(&uniform);
 
@@ -2200,6 +2354,31 @@ void vk_lighting_pass( void )
 	vk_select_texture(0);
 	R_BindAnimatedImage(&pStage->bundle[tess.shader->lightingBundle]);
 
+    // Rebind per surface. The per-light uniform can span several materials.
+    const auto &diffuse=pStage->bundle[0];
+    const bool packed=r_vkSurfaceLights->value>0 && r_vkSurfaces->value>0 &&
+        r_vkMaterialDetail->integer==3 && !r_fullbright->integer && !r_lightmap->integer &&
+        !backEnd.isGlowPass && !backEnd.projection2D && !tess.shader->isSky &&
+        tess.shader->packedSurface && tess.shader->heightMap && tess.shader->sort==SS_OPAQUE &&
+        tess.shader->lightingBundle==0 && !diffuse.isLightmap && !diffuse.isVideoMap &&
+        diffuse.numImageAnimations<=1 && !(pStage->stateBits&GLS_ATEST_BITS);
+    // Level four traces the first material/light pairing without per-frame spam.
+    if(r_vkWorldStats->integer==4 && r_vkSurfaceLights->value>0 && !backEnd.isGlowPass &&
+       tess.shader->heightChecked && unsigned(tess.shader->index)<MAX_SHADERS) {
+        static byte reported[MAX_SHADERS];
+        const byte bit=tess.light->linear?2:1;
+        byte &flags=reported[tess.shader->index];
+        if(!(flags&bit)) {
+            flags|=bit;
+            ri.Printf(PRINT_ALL,"Dynamic material %s light=%s packed=%d enabled=%d bundle=%d stage=%d\n",
+                tess.shader->name,tess.light->linear?"line":"point",int(tess.shader->packedSurface),
+                int(packed),int(tess.shader->lightingBundle),int(tess.shader->lightingStage));
+        }
+    }
+    const vec4_t response={packed?r_vkSurfaceLights->value*r_vkSurfaces->value:0.f,0,0,0};
+    vk_update_descriptor(VK_DESC_TEXTURE2,(packed?tess.shader->heightMap:tr.whiteImage)->descriptor_set);
+    qvkCmdPushConstants(vk.cmd->command_buffer,vk.pipeline_layout,VK_SHADER_STAGE_FRAGMENT_BIT,64,sizeof(response),response);
+
 #ifdef USE_VBO
 	if (tess.vbo_world_index == 0)
 #endif
@@ -2210,7 +2389,9 @@ void vk_lighting_pass( void )
 	vk_bind_pipeline(pipeline);
 	vk_bind_index();
 	vk_bind_lighting(tess.shader->lightingStage, tess.shader->lightingBundle);
-	vk_draw_geometry(tess.depthRange, qtrue);
+	// Keep the fragment response pushed above. The default draw path
+    // clears offset 64 for unrelated sprite and sky pipelines.
+    vk_draw_geometry(tess.depthRange, qtrue, packed);
 }
 #endif // USE_PMLIGHT
 
@@ -2291,12 +2472,20 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 		if ( !group->num_commands )
 			continue;
 
+		const uint32_t slot = SS_UNPACK_SSBO_INDEX(group->def.ssbo_bits);
+		const uint32_t stageOffset = SS_UNPACK_SSBO_OFFSET(group->def.ssbo_bits);
+		const uint32_t vbo = SS_UNPACK_VBO(group->def.surf_bits);
+		if (slot >= ARRAY_LEN(vk.surface_sprites_ssbo) || vbo >= (uint32_t)tr.numVBOs ||
+			!tr.vbos[vbo] || !vk.surface_sprites_ssbo_item_size) continue;
+		const auto &storage = vk.surface_sprites_ssbo[slot];
+		if (!storage.descriptor || stageOffset % vk.surface_sprites_ssbo_item_size ||
+			stageOffset > storage.size || sizeof(SurfaceSpriteBlock) > storage.size - stageOffset) continue;
 		tess.shader = group->def.shader;
 		shaderStage_t *firstStage = tess.shader->stages[0];
 		static int fog_stage;
 
 		tess.surfType = SF_SPRITES;
-		tess.vbo_model = tr.vbos[SS_UNPACK_VBO(group->def.surf_bits)];
+		tess.vbo_model = tr.vbos[vbo];
 		tess.fogNum = SS_UNPACK_FOG(group->def.surf_bits);
 
 		vk_set_fog_params( &uniform, &fog_stage );
@@ -2344,20 +2533,18 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 
 		vk_update_depth_range( DEPTH_RANGE_NORMAL );
 
-		uint32_t offsets[7] = {
-			vk_push_uniform( &uniform ), // main
-			vk.cmd->camera_ubo_offset,					// camera
-			0,											// entity
-			0,											// bones
-			vk.cmd->fogs_ubo_offset,					// fogs
-			0,											// global (drawcall)
-			SS_UNPACK_SSBO_OFFSET( group->def.ssbo_bits )	// surface sprite stage
-		};
-		if (offsets[0] == ~0U || vk.geometry_buffer_size_new) break;
+		// Set 0 includes every dynamic UBO, even unused lamp data. Set 1
+		// follows the entire block and holds the sprite stage storage offset.
+		uint32_t offsets[VK_DESC_UNIFORM_COUNT + 1] = {};
+		offsets[VK_DESC_UNIFORM_MAIN_BINDING] = vk_push_uniform(&uniform);
+		offsets[VK_DESC_UNIFORM_CAMERA_BINDING] = vk.cmd->camera_ubo_offset;
+		offsets[VK_DESC_UNIFORM_FOGS_BINDING] = vk.cmd->fogs_ubo_offset;
+		offsets[VK_DESC_UNIFORM_COUNT] = stageOffset;
+		if (offsets[VK_DESC_UNIFORM_MAIN_BINDING] == ~0U || vk.geometry_buffer_size_new) break;
 
 		VkDescriptorSet sets[4] = {
 			vk.cmd->uniform_descriptor,
-			vk.surface_sprites_ssbo[SS_UNPACK_SSBO_INDEX( group->def.ssbo_bits )].descriptor,
+			storage.descriptor,
 			vk.cmd->descriptor_set.current[VK_DESC_TEXTURE0],
 			fog_stage ? tr.fogImage->descriptor_set: VK_NULL_HANDLE
 		};
@@ -2736,14 +2923,74 @@ void RB_StageIteratorGeneric( void )
 				const int refEntityNum = backEnd.currentEntity - backEnd.refdef.entities;
 
 				vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING] = vk.cmd->entity_ubo_offset[refEntityNum];
-				vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING] = vk.cmd->bones_ubo_offset;
+				// Non-skeletal draws must not inherit the previous model's offset.
+				uint32_t boneOffset = 0;
+#ifdef USE_VBO_GHOUL2
+				if (tess.vbo_model && backEnd.currentEntity->e.ghoul2) {
+					boneOffset = vk.cmd->bones_ubo_offset;
+					if (boneOffset == ~0U || (VkDeviceSize)boneOffset + sizeof(vkUniformBones_t) > vk.geometry_buffer_size ||
+						boneOffset % vk.uniform_alignment != 0) continue;
+				}
+#endif
+				vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING] = boneOffset;
 			}
 		}
 #endif
 
+		bool hasSurface = pStage->numTexBundles == 2;
+		if (is_ghoul2_vbo) {
+			// Classify named costume parts. Skins frequently share a texture
+			// across unrelated meshes, so unknown parts use neutral shading.
+			const char *path = tess.shader->name;
+			const char *leaf = strrchr(path, '/');
+			leaf = leaf ? leaf+1 : path;
+			const int tag = tess.shader->surfaceFlags & MATERIAL_MASK;
+			vec4_t finish = {};
+			if(r_vkCharacter->value && !backEnd.isGlowPass && !backEnd.projection2D) {
+				if(strstr(leaf,"hair") || strstr(leaf,"brunette") || strstr(leaf,"beard")) finish[1]=1;
+				else if(strstr(leaf,"face") || strstr(leaf,"head") || strstr(leaf,"skin")) finish[0]=1;
+				else if(tag==MATERIAL_SOLIDMETAL || tag==MATERIAL_HOLLOWMETAL || strstr(leaf,"armor") ||
+					strstr(leaf,"armour") || strstr(leaf,"metal") || strstr(leaf,"helmet")) finish[2]=1;
+				else if(strstr(leaf,"pants") || strstr(leaf,"robe") || strstr(leaf,"cloth") ||
+					strstr(leaf,"torso") || strstr(leaf,"cape")) finish[3]=1;
+			}
+			// Named parts use a one-hot mask. Encode the secondary response
+			// in the magnitude so unknown materials stay at zero.
+			for(float &mask : finish) mask*=1.0f+r_vkCostume->value;
+			qvkCmdPushConstants(vk.cmd->command_buffer,vk.pipeline_layout,
+				VK_SHADER_STAGE_FRAGMENT_BIT,64,sizeof(finish),finish);
+			hasSurface=true;
+		} else if (hasSurface) {
+			vk_surface_params(pStage);
+		} else if (pStage->numTexBundles == 1 && !pStage->bundle[0].isLightmap &&
+			(!stage || ((tess.shader->contentFlags & CONTENTS_WATER) &&
+				(pStage->stateBits & GLS_SRCBLEND_BITS)==GLS_SRCBLEND_SRC_ALPHA)) &&
+			r_vkReflections->value > 0 &&
+			!backEnd.projection2D && !backEnd.isGlowPass && !is_refraction &&
+			!(backEnd.refdef.rdflags & RDF_NOWORLDMODEL) && !tess.shader->isSky) {
+			const int m=tess.shader->surfaceFlags & MATERIAL_MASK;
+			const bool water = (tess.shader->contentFlags & CONTENTS_WATER) || m == MATERIAL_WATER;
+			if (water || m==MATERIAL_GLASS || m==MATERIAL_BPGLASS || m==MATERIAL_SHATTERGLASS) {
+				const viewParms_t &v=backEnd.viewParms;
+				vec4_t film[4] = {{(water?1.f:-1.f)*r_vkReflections->value, tess.shaderTime,
+					v.viewportX+v.viewportWidth*0.5f,v.viewportY+v.viewportHeight*0.5f},{}};
+				VectorCopy(backEnd.materialLight,film[1]);
+				film[1][3]=fabsf(v.projectionMatrix[5])*v.viewportHeight*0.5f;
+				for(int j=0;j<3;j++) {
+					float sign = j==2 ? 1.f : -1.f;
+					film[2][j] = sign*v.ori.axis[(j+1)%3][2];
+					film[3][j] = sign*DotProduct(tr.sunDirection,v.ori.axis[(j+1)%3]);
+				}
+				film[2][3]=backEnd.refdef.skyExposure;
+				film[3][3]=r_vkOptics->value;
+				qvkCmdPushConstants(vk.cmd->command_buffer,vk.pipeline_layout,
+					VK_SHADER_STAGE_FRAGMENT_BIT,64,sizeof(film),film);
+				hasSurface=true;
+			}
+		}
 		vk_bind_pipeline( pipeline );
 		vk_bind_geometry( tess_flags );
-		vk_draw_geometry( tess.depthRange, qtrue );
+		vk_draw_geometry( tess.depthRange, qtrue, hasSurface );
 
 		if ( pStage->depthFragment ) {
 			if ( backEnd.viewParms.portalView == PV_MIRROR )

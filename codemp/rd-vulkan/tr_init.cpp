@@ -204,6 +204,7 @@ cvar_t	*r_bloom;
 cvar_t	*r_bloom_threshold;
 cvar_t	*r_bloom_intensity;
 cvar_t	*r_bloom_threshold_mode;
+cvar_t	*r_vkBloomGuard;
 cvar_t	*r_bloom_modulate;
 cvar_t	*r_renderWidth;
 cvar_t	*r_renderHeight;
@@ -212,6 +213,23 @@ cvar_t	*r_ignorehwgamma;
 
 #ifdef USE_PMLIGHT
 cvar_t	*r_dlightMode;
+cvar_t	*r_vkSaberLighting;
+cvar_t	*r_vkPowerupGlow;
+cvar_t *r_vkShadowFill;
+cvar_t	*r_vkMaterialDetail;
+cvar_t *r_vkParallax;
+cvar_t *r_vkCeilingLights;
+cvar_t *r_vkLampShadow;
+cvar_t *r_vkLampCount, *r_vkWaterDepth, *r_vkLampMist, *r_vkOptics, *r_vkCostume, *r_vkSunMist, *r_vkAtmosphere, *r_vkReflections, *r_vkFinish, *r_vkCharacter, *r_vkSurfaces, *r_vkMotion, *r_vkSunAsync, *r_vkSun, *r_vkGI, *r_vkBounces, *r_vkBounceGain, *r_vkFoliage, *r_vkWorldStats;
+#include "vk_sprite_clock.h"
+cvar_t *r_vkSpriteTime, *r_vkMaterialTest;
+cvar_t *r_vkSurfaceLights;
+cvar_t *r_vkSoftSmoke;
+cvar_t *r_vkSmokeLight;
+cvar_t *r_vkTemporal;
+cvar_t	*r_vkAmbientOcclusion;
+cvar_t	*r_vkAOIntensity;
+cvar_t	*r_vkContactShadows;
 cvar_t	*r_dlightScale;
 cvar_t	*r_dlightIntensity;
 #endif
@@ -744,7 +762,13 @@ typedef struct consoleCommand_s {
 	xcommand_t	func;
 } consoleCommand_t;
 
+#ifdef USE_PMLIGHT
+void R_LampStudy_f();
+#endif
 static consoleCommand_t	commands[] = {
+#ifdef USE_PMLIGHT
+    { "vkLamp", R_LampStudy_f },
+#endif
 	{ "r_runtimeProfileReset", R_ResetRuntimeProfile },
 	{ "r_runtimeProfileReport", R_ReportRuntimeProfile },
 	{ "imagelist",			R_ImageList_f },
@@ -951,13 +975,78 @@ void R_Register( void )
 	ri.Cvar_CheckRange(r_bloom, 0, 1, qtrue);
 	r_bloom_threshold					= ri.Cvar_Get("r_bloom_threshold",					"0.05",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Color level to extract to bloom texture, default is 0.05");
 	ri.Cvar_CheckRange(r_bloom_threshold, 0.01f, 1, qfalse);
-	r_bloom_threshold_mode				= ri.Cvar_Get("r_bloom_threshold_mode",				"0",						CVAR_ARCHIVE_ND, "Color extraction mode:\n 0: (r|g|b) >= threshold\n 1: (r + g + b ) / 3 >= threshold\n 2: luma(r, g, b) >= threshold");
+	r_bloom_threshold_mode				= ri.Cvar_Get("r_bloom_threshold_mode",				"0",						CVAR_ARCHIVE_ND, "Color extraction mode:\n 0: (r|g|b) >= threshold\n 1: (r + g + b ) / 3 >= threshold\n 2: luma(r, g, b) >= threshold\n 3: Soft threshold for bright and saturated lights");
 	r_bloom_intensity					= ri.Cvar_Get("r_bloom_intensity",					"0.15",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Final bloom blend factor, default is 0.15");
 	ri.Cvar_CheckRange(r_bloom_intensity, 0.01f, 2, qfalse);
+	r_vkBloomGuard = ri.Cvar_Get("r_vkBloomGuard", "0", CVAR_LATCH, "Scale bloom by remaining per-channel headroom on bright surfaces");
+	ri.Cvar_CheckRange(r_vkBloomGuard, 0, 1, qtrue);
 	r_bloom_modulate					= ri.Cvar_Get("r_bloom_modulate",					"0",						CVAR_ARCHIVE_ND, "Modulate extracted color:\n 0: off (color = color, i.e. no changes)\n 1: by itself (color = color * color)\n 2: by intensity (color = color * luma(color))");
 #ifdef USE_PMLIGHT
 	r_dlightMode						= ri.Cvar_Get("r_dlightMode",						"2",						CVAR_ARCHIVE, "");
 	ri.Cvar_CheckRange(r_dlightMode, 0, 2, qtrue);
+	r_vkSaberLighting = ri.Cvar_Get("r_vkSaberLighting", "0", CVAR_ARCHIVE, "Blade lighting in dynamic mode 2: 1 probe, 2 per-pixel Ghoul2.");
+	ri.Cvar_CheckRange(r_vkSaberLighting, 0, 2, qtrue);
+	r_vkMaterialDetail = ri.Cvar_Get("r_vkMaterialDetail", "0", CVAR_ARCHIVE, "World materials: 0 original, 1 texture relief, 2 light-grid highlights and relief, 3 roughness and albedo response.");
+	ri.Cvar_CheckRange(r_vkMaterialDetail, 0, 3, qtrue);
+	r_vkParallax = ri.Cvar_Get("r_vkParallax", "0", CVAR_ARCHIVE, "Height relief on opaque lightmapped walls and floors. Reload map for custom _h maps.");
+	ri.Cvar_CheckRange(r_vkParallax, 0, 1, qfalse);
+	r_vkCeilingLights = ri.Cvar_Get("r_vkCeilingLights", "0", CVAR_ARCHIVE, "Additional light from nearby overhead fixtures in dynamic light mode 2.");
+	ri.Cvar_CheckRange(r_vkCeilingLights, 0, 1, qfalse);
+	r_vkLampShadow = ri.Cvar_Get("r_vkLampShadow", "0", CVAR_ARCHIVE, "Overhead shadow maps for nearby characters and brush movers. 2 logs caster counts.");
+	ri.Cvar_CheckRange(r_vkLampShadow, 0, 2, qtrue);
+	r_vkLampCount = ri.Cvar_Get("r_vkLampCount", "1", CVAR_ARCHIVE, "Maximum overhead shadow casters per view.");
+	ri.Cvar_CheckRange(r_vkLampCount, 1, 4, qtrue);
+	r_vkSunAsync = ri.Cvar_Get("r_vkSunAsync", "0", CVAR_NONE, "Prepare moving sunlight maps in the background.");
+    r_vkSun = ri.Cvar_Get("r_vkSun", "0", CVAR_ARCHIVE, "World-space cascaded solar shadows and direct sunlight.");
+	r_vkBounceGain = ri.Cvar_Get("r_vkBounceGain", "1", CVAR_ARCHIVE, "Artistic gain for secondary and tertiary diffuse light only.");
+	ri.Cvar_CheckRange(r_vkBounceGain, 0, 6, qfalse);
+	r_vkBounces = ri.Cvar_Get("r_vkBounces", "1", CVAR_ARCHIVE, "Diffuse transport passes in the local probe volume.");
+	ri.Cvar_CheckRange(r_vkBounces, 1, 3, qtrue);
+	r_vkSpriteTime = ri.Cvar_Get("r_vkSpriteTime", "-1", CVAR_CHEAT | CVAR_TEMP,
+        "Diagnostic sprite and wind time in seconds. -1 follows the map clock.");
+    ri.Cvar_CheckRange(r_vkSpriteTime, -1, 86400, qfalse);
+	r_vkMaterialTest = ri.Cvar_Get("r_vkMaterialTest","0",CVAR_CHEAT | CVAR_TEMP,
+		"Layered draw diagnostics. 1 bypasses packed occlusion, 2 uses estimated roughness, 3 bypasses metal diffuse attenuation.");
+	ri.Cvar_CheckRange(r_vkMaterialTest,0,3,qtrue);
+    r_vkFoliage = ri.Cvar_Get("r_vkFoliage", "0", CVAR_ARCHIVE, "Cast alpha-tested sunlight shadows from surface vegetation.");
+	ri.Cvar_CheckRange(r_vkFoliage, 0, 1, qtrue);
+	r_vkGI = ri.Cvar_Get("r_vkGI", "0", CVAR_ARCHIVE, "Ray-traced diffuse bounce using a local irradiance volume.");
+	r_vkWorldStats = ri.Cvar_Get("r_vkWorldStats", "0", CVAR_NONE, "Print light transport diagnostics. 2 shows sun coverage, 3 logs vegetation, 4 lists dynamic material bindings, 5 shows temporal changes (cyan 1+, magenta 4+ levels), 6 logs smoke light paths.");
+	ri.Cvar_CheckRange(r_vkSun, 0, 2, qfalse);
+	ri.Cvar_CheckRange(r_vkGI, 0, 2, qfalse);
+	r_vkMotion = ri.Cvar_Get("r_vkMotion", "0", CVAR_ARCHIVE, "Normalize skeletal smoothing to elapsed render time.");
+	ri.Cvar_CheckRange(r_vkMotion, 0, 1, qtrue);
+	r_vkWaterDepth = ri.Cvar_Get("r_vkWaterDepth", "0", CVAR_ARCHIVE, "Screen-space depth absorption and refracted ripples on above-water views.");
+	r_vkLampMist = ri.Cvar_Get("r_vkLampMist", "0", CVAR_ARCHIVE, "Air scattering beneath ceiling lights. Requires atmosphere and world lighting.");
+	r_vkOptics = ri.Cvar_Get("r_vkOptics", "0", CVAR_ARCHIVE, "Depth-filtered floor reflections and directional water waves.");
+	r_vkCostume = ri.Cvar_Get("r_vkCostume", "0", CVAR_ARCHIVE, "Secondary highlights on lit GPU-skinned character materials.");
+	r_vkSunMist = ri.Cvar_Get("r_vkSunMist", "0", CVAR_ARCHIVE, "Shadowed sunlight in air, requires atmosphere and world sun.");
+	r_vkAtmosphere = ri.Cvar_Get("r_vkAtmosphere", "0", CVAR_ARCHIVE, "Sky light, haze and directional scattering.");
+	r_vkReflections = ri.Cvar_Get("r_vkReflections", "0", CVAR_ARCHIVE, "Screen-space reflections on upward facing surfaces.");
+	r_vkFinish = ri.Cvar_Get("r_vkFinish", "0", CVAR_ARCHIVE, "Pre-HUD edge smoothing and highlight rolloff.");
+	r_vkCharacter = ri.Cvar_Get("r_vkCharacter", "0", CVAR_ARCHIVE, "Character highlights, emitter response and door occlusion.");
+	r_vkSurfaces = ri.Cvar_Get("r_vkSurfaces", "0", CVAR_ARCHIVE, "Packed normal and material maps, enable before map load.");
+	cvar_t *visuals[] = { r_vkWaterDepth, r_vkLampMist, r_vkOptics, r_vkCostume, r_vkSunMist, r_vkAtmosphere, r_vkReflections, r_vkFinish, r_vkCharacter, r_vkSurfaces };
+	for (auto setting : visuals)
+		ri.Cvar_CheckRange(setting, 0, 1, qfalse);
+	r_vkShadowFill = ri.Cvar_Get("r_vkShadowFill", "0", CVAR_ARCHIVE, "Recover dark diffuse detail on lightmapped surfaces and animated characters.");
+	ri.Cvar_CheckRange(r_vkShadowFill, 0, 1, qfalse);
+	r_vkPowerupGlow = ri.Cvar_Get("r_vkPowerupGlow", "1", CVAR_ARCHIVE | CVAR_LATCH, "Force Boon and Light Enlightenment additive shell brightness (1 = original).");
+	ri.Cvar_CheckRange(r_vkPowerupGlow, 0, 1, qfalse);
+    r_vkSurfaceLights = ri.Cvar_Get("r_vkSurfaceLights","0",CVAR_ARCHIVE,"Packed surface response to dynamic lamps and saber light. Requires material mode 3.");
+    ri.Cvar_CheckRange(r_vkSurfaceLights,0,1,qfalse);
+    r_vkSoftSmoke = ri.Cvar_Get("r_vkSoftSmoke","0",CVAR_ARCHIVE,"Soften smoke and steam against world surfaces and moving doors.");
+    ri.Cvar_CheckRange(r_vkSoftSmoke,0,1,qfalse);
+    r_vkSmokeLight = ri.Cvar_Get("r_vkSmokeLight","0",CVAR_ARCHIVE,"Tint soft smoke by nearby blades and ceiling fixtures. Requires r_vkSoftSmoke.");
+    ri.Cvar_CheckRange(r_vkSmokeLight,0,1,qfalse);
+	r_vkTemporal = ri.Cvar_Get("r_vkTemporal", "0", CVAR_ARCHIVE | CVAR_LATCH, "Two-frame depth-reprojected edge stabilization. Requires Vulkan AO and world lighting.");
+	ri.Cvar_CheckRange(r_vkTemporal,0,1,qfalse);
+	r_vkAmbientOcclusion = ri.Cvar_Get("r_vkAmbientOcclusion", "0", CVAR_ARCHIVE | CVAR_LATCH, "Enable depth-based contact shading. Requires FBO, bloom and single-sample depth.");
+	ri.Cvar_CheckRange(r_vkAmbientOcclusion, 0, 1, qtrue);
+	r_vkAOIntensity = ri.Cvar_Get("r_vkAOIntensity", "1", CVAR_ARCHIVE, "Strength of screen-space ambient occlusion.");
+	ri.Cvar_CheckRange(r_vkAOIntensity, 0, 2, qfalse);
+	r_vkContactShadows = ri.Cvar_Get("r_vkContactShadows", "0", CVAR_ARCHIVE, "Short directional shadows from the local light grid. Requires r_vkAmbientOcclusion.");
+	ri.Cvar_CheckRange(r_vkContactShadows, 0, 1, qfalse);
 	r_dlightScale						= ri.Cvar_Get("r_dlightScale",						"0.8",						CVAR_ARCHIVE_ND, "");
 	ri.Cvar_CheckRange(r_dlightScale, 0.1f, 1, qfalse);
 	r_dlightIntensity					= ri.Cvar_Get("r_dlightIntensity",					"1.0",						CVAR_ARCHIVE_ND, "");
@@ -1149,6 +1238,8 @@ void R_Init( void ) {
 RE_Shutdown
 ===============
 */
+void Ghoul2InfoArray_Free(void);
+size_t R_ReleaseBoneCaches();
 void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	vk_debug("RE_Shutdown( %i, %i )\n", destroyWindow, restarting);
 	R_ShutdownRuntimeProfile();
@@ -1159,35 +1250,34 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	R_ShutdownWorldEffects();
 	R_ShutdownFonts();
 
-	// contains vulkan resources/state, reinitialized on a map change.
-	//if (tr.registered) {
+	// CL_ShutdownRef unloads this module on vid_restart, even if a custom
+	// renderer name made the client request window preservation. Only a
+	// map-only shutdown (both flags false) can retain the Vulkan device.
+	if (restarting)
+		SaveGhoul2InfoArray();
 
-		if (destroyWindow){
-			//vk_delete_textures();
+	vk_delete_textures();
+	if (destroyWindow || restarting) {
+		vk_clear_texture_cache();
+		R_ClearShaderTextCache();
+	}
+	vk_release_resources();
 
-			if (restarting)
-				SaveGhoul2InfoArray();
-		}
-
-		vk_delete_textures();
-		if (destroyWindow) {
-			vk_clear_texture_cache();
-			R_ClearShaderTextCache();
-		}
-		vk_release_resources();
-	//}
-
-	//vk_release_resources(); not merged yet (https://github.com/ec-/Quake3e/commit/d31b84ebf2ab702686e98dff40b7673473026b30)
-
-	if (destroyWindow) {
+	if (destroyWindow || restarting) {
 		vk_shutdown();
-
+        // This DLL will be unloaded. Keep map-only shutdowns intact.
+        Ghoul2InfoArray_Free();
+        const size_t released=R_ReleaseBoneCaches();
+        // CL_ShutdownRef clears re before Hunk_Clear can invoke HunkClearCrap.
+        // Model allocations use their own zone tags, outside both hunk marks.
+        CModelCache->DeleteAll();
+        ri.Printf(PRINT_DEVELOPER,"Vulkan shutdown released %u remaining bone caches.\n",unsigned(released));
 		Com_Memset(&glState, 0, sizeof(glState));
+	}
 
-		if (destroyWindow && !restarting) {
-			ri.VK_destroyWindow();
-			Com_Memset(&glConfig, 0, sizeof(glConfig));
-		}
+	if (destroyWindow && !restarting) {
+		ri.VK_destroyWindow();
+		Com_Memset(&glConfig, 0, sizeof(glConfig));
 	}
 
 	tr.registered = qfalse;

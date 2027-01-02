@@ -36,7 +36,11 @@ unsigned HashPath( const char *path )
 // This differs significantly from Raven's own caching code.
 // For starters, we are allowed to use ri-> whatever because we don't care about running on dedicated (use rd-vanilla!)
 
-CModelCacheManager *CModelCache = new CModelCacheManager();
+// Model bytes belong to the engine zone and must be released before unloading
+// the renderer. The empty cache itself has module lifetime, with no callbacks
+// to the engine during static destruction.
+static CModelCacheManager modelCache;
+CModelCacheManager *CModelCache = &modelCache;
 
 CModelCacheManager::CModelCacheManager()
 {
@@ -180,10 +184,15 @@ void* CModelCacheManager::Allocate( int iSize, void *pvDiskBuffer, const char *p
  */
 void CModelCacheManager::DeleteAll( void )
 {
+	size_t bytes = 0;
 	for ( auto& file : files )
 	{
+		bytes += file.iAllocSize;
 		Z_Free(file.pDiskImage);
 	}
+	if (!files.empty())
+		ri.Printf(PRINT_DEVELOPER, "Vulkan model cache released %u files (%.1f KiB).\n",
+			unsigned(files.size()), double(bytes) / 1024.0);
 
 	FileCache().swap(files);
 	AssetCache().swap(assets);

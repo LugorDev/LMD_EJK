@@ -7,7 +7,9 @@
 
 enum class RuntimeStage {
     Scene, World, GhoulFrontend, Skeleton, Backend, GpuWait, Acquire, Present,
-    Bolt, BoneTransform, ShaderIterator, Visibility, Count
+    Bolt, BoneTransform, ShaderIterator, Visibility,
+    LampShadows, Transport, WaterMask, MoverGeometry, MoverTree, SunCasters,
+    LampMist, Irradiance, CascadeWait, TransportUpload, SurfaceDraw, AmbientPass, Count
 };
 
 // Native Vulkan currently builds and executes render commands on the owning
@@ -53,6 +55,7 @@ public:
     explicit RuntimeProfileScope(RuntimeStage value, unsigned minimum = 1) : stage(value), mark(vkRuntimeProfile.begin(minimum)) {}
     ~RuntimeProfileScope() { vkRuntimeProfile.end(stage, mark); }
 };
+void R_RecordFrameInterval();
 void R_InitRuntimeProfile();
 void R_UpdateRuntimeProfile();
 void R_ResetRuntimeProfile();

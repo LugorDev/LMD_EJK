@@ -29,7 +29,9 @@
 #define VK_DESC_UNIFORM_BONES_BINDING	3
 #define VK_DESC_UNIFORM_FOGS_BINDING	4
 #define VK_DESC_UNIFORM_GLOBAL_BINDING	5
-#define VK_DESC_UNIFORM_COUNT			6
+#define VK_DESC_UNIFORM_SHADOW_BINDING 6
+#define VK_DESC_UNIFORM_COUNT			7
+#define VK_LAMP_SIZE 128
 
 #ifdef GLSL
     #ifdef USE_TX2
@@ -85,6 +87,7 @@ STRUCT (
     VEC4	( localLightOrigin )
     VEC4	( localViewOrigin )
     MAT4	( modelMatrix )
+    VEC4( bladeSamples[6] )
 , vkUniformEntity_t )
 
 // non-vbo entity fallback

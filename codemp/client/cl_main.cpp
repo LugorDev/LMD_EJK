@@ -31,6 +31,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <SDL_vulkan.h>
 #include <atomic>
 #include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "ghoul2/G2.h"
 #include "qcommon/cm_public.h"
@@ -1476,7 +1479,20 @@ doesn't know what graphics to reload
 =================
 */
 extern bool g_nOverrideChecked;
+// Optional aggregate process counts. Never enumerate individual handles.
+static void CL_RestartSample(const char *phase) {
+#ifdef _WIN32
+    DWORD count = 0;
+    if (Cvar_VariableIntegerValue("cl_loadTimings") >= 2 &&
+        GetProcessHandleCount(GetCurrentProcess(), &count))
+        Com_Printf("RESTARTCOUNT %s %lu\n", phase, (unsigned long)count);
+#else
+    (void)phase;
+#endif
+}
+
 void CL_Vid_Restart_f( void ) {
+	CL_RestartSample("start");
 	const char *requestedRenderer = cl_renderer && cl_renderer->latchedString
 		? cl_renderer->latchedString
 		: ( cl_renderer ? cl_renderer->string : "" );
@@ -1500,8 +1516,10 @@ void CL_Vid_Restart_f( void ) {
 	S_StopAllSounds();
 	// shutdown the UI
 	CL_ShutdownUI();
+	CL_RestartSample("ui-down");
 	// shutdown the CGame
 	CL_ShutdownCGame();
+	CL_RestartSample("game-down");
 	// shutdown the renderer and clear the renderer interface
 	// A different renderer cannot inherit the old renderer's window/context.
 	// Treat that transition as a full renderer shutdown; this is particularly
@@ -1509,6 +1527,7 @@ void CL_Vid_Restart_f( void ) {
 	// unload. CL_ShutdownRef also destroys Vulkan resources on same-renderer
 	// restarts because the renderer DLL's device handles do not survive unload.
 	CL_ShutdownRef( rendererChanged ? qfalse : qtrue );
+	CL_RestartSample("ref-down");
 	// client is no longer pure untill new checksums are sent
 	CL_ResetPureClientAtServer();
 	// clear pak references
@@ -1537,14 +1556,17 @@ void CL_Vid_Restart_f( void ) {
 
 	// initialize the renderer interface
 	CL_InitRef();
+	CL_RestartSample("ref-up");
 
 	// startup all the client stuff
 	CL_StartHunkUsers();
+	CL_RestartSample("users-up");
 
 	// start the cgame if connected
 	if ( cls.state > CA_CONNECTED && cls.state != CA_CINEMATIC ) {
 		cls.cgameStarted = qtrue;
 		CL_InitCGame();
+		CL_RestartSample("game-up");
 		// send pure checksums
 		CL_SendPureChecksums();
 	}
@@ -3353,6 +3375,7 @@ static void CL_ShutdownRef( qboolean restarting ) {
 			const qboolean destroyResources = (!restarting ||
 				!Q_stricmp(activeRendererName, "rd-vulkan")) ? qtrue : qfalse;
 			re->Shutdown(destroyResources, restarting);
+			CL_RestartSample("device-down");
 		}
 	}
 
@@ -3418,6 +3441,7 @@ void CL_StartHunkUsers( void ) {
 		Com_Memset(&cls.glconfig, 0, sizeof(cls.glconfig));
 		CL_InitRenderer();
 		CL_LoadProfileStage("renderer registration", loadStage);
+		CL_RestartSample("renderer-up");
 	}
 
 	if ( !cls.soundStarted ) {
@@ -3439,6 +3463,7 @@ void CL_StartHunkUsers( void ) {
 		cls.uiStarted = qtrue;
 		CL_InitUI();
 		CL_LoadProfileStage("UI initialization", loadStage);
+		CL_RestartSample("ui-up");
 	}
 }
 
@@ -4292,7 +4317,7 @@ void CL_Init( void ) {
 	// register our variables
 	//
 	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 );
-	Cvar_Get("cl_loadTimings", "0", CVAR_TEMP, "Print loading phases and connect-to-first-frame timing");
+	Cvar_Get("cl_loadTimings", "0", CVAR_TEMP, "Print loading phases and connect-to-first-frame timing. Level 2 includes aggregate restart handle counts on Windows.");
 	cl_motd = Cvar_Get ("cl_motd", "1", CVAR_ARCHIVE_ND, "Display welcome message from master server on the bottom of connection screen" );
 	cl_motdServer[0] = Cvar_Get( "cl_motdServer1", UPDATE_SERVER_NAME, 0 );
 	cl_motdServer[1] = Cvar_Get( "cl_motdServer2", JKHUB_UPDATE_SERVER_NAME, 0 );

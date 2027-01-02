@@ -46,6 +46,7 @@ static VkPipelineKey vk_pipeline_key(const Vk_Pipeline_Def &definition) {
 }
 
 #define VK_POSTFX_PIPELINE_GAMMA			0
+#define VK_POSTFX_PIPELINE_AO 5
 #define VK_POSTFX_PIPELINE_BLOOM_EXTRACT	1
 #define VK_POSTFX_PIPELINE_BLOOM_BLEND		2
 #define VK_POSTFX_PIPELINE_CAPTURE			3
@@ -97,6 +98,7 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
         vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_BONES_BINDING, VK_SHADER_STAGE_VERTEX_BIT );
         vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_FOGS_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
         vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_GLOBAL_BINDING, uniform_flags );
+        vk_push_layout_binding( bind, type, VK_DESC_UNIFORM_SHADOW_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
 
         count = VK_DESC_UNIFORM_COUNT;
     }
@@ -121,13 +123,13 @@ void vk_create_descriptor_layout( void )
         uint32_t i, maxSets;
 
         pool_size[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1;
+        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 9 + ( VK_NUM_BLUR_PASSES * 4 ); // color, screen, refraction, two extracts, AO
 
         pool_size[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         pool_size[1].descriptorCount = VK_DESC_UNIFORM_COUNT * NUM_COMMAND_BUFFERS;
 
         pool_size[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-        pool_size[2].descriptorCount = 1;
+        pool_size[2].descriptorCount = 1 + NUM_COMMAND_BUFFERS;
 #ifdef USE_VBO_SS
         pool_size[2].descriptorCount += (MAX_SUB_BSP + 1);
 #endif
@@ -165,6 +167,12 @@ void vk_create_pipeline_layout( void )
     push_range.offset = 0;
     push_range.size = 64; // 16 mvp floats + 16
 
+    // The main vertex transform occupies bytes 0..63. The fragment
+    // material controls have their own non-overlapping 64-byte range.
+    const VkPushConstantRange main_ranges[] = {
+        push_range, { VK_SHADER_STAGE_FRAGMENT_BIT, 64, 4 * sizeof(vec4_t) }
+    };
+
     // standard pipelines
     set_layouts[0] = vk.set_layout_uniform; // fog/dlight parameters
     set_layouts[1] = vk.set_layout_sampler; // diffuse
@@ -177,8 +185,8 @@ void vk_create_pipeline_layout( void )
     desc.flags = 0;
     desc.setLayoutCount = (vk.maxBoundDescriptorSets >= VK_DESC_COUNT) ? VK_DESC_COUNT : 4;
     desc.pSetLayouts = set_layouts;
-    desc.pushConstantRangeCount = 1;
-    desc.pPushConstantRanges = &push_range;
+    desc.pushConstantRangeCount = ARRAY_LEN(main_ranges);
+    desc.pPushConstantRanges = main_ranges;
     VK_REQUIRE_SUCCESS(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout));
     VK_SET_OBJECT_NAME(vk.pipeline_layout, "pipeline layout - main", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
 
@@ -213,10 +221,17 @@ void vk_create_pipeline_layout( void )
     desc.flags = 0;
     desc.setLayoutCount = 1;
     desc.pSetLayouts = set_layouts;
+    desc.pushConstantRangeCount = 1;
+    desc.setLayoutCount = 5;
+    set_layouts[2] = vk.set_layout_storage;
+    set_layouts[4] = vk.set_layout_sampler;
+    const VkPushConstantRange postRange = { VK_SHADER_STAGE_FRAGMENT_BIT, 64, 4 * sizeof(vec4_t) };
+    desc.pPushConstantRanges = &postRange;
+    VK_REQUIRE_SUCCESS(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_post_process));
     desc.pushConstantRangeCount = 0;
     desc.pPushConstantRanges = NULL;
-    VK_REQUIRE_SUCCESS(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_post_process));
 
+    set_layouts[2] = vk.set_layout_sampler;
     desc.setLayoutCount = VK_NUM_BLUR_PASSES;
 
     VK_REQUIRE_SUCCESS(qvkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_blend));
@@ -1472,6 +1487,15 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     VkSpecializationInfo frag_spec_info;
 
     switch ( program_index ) {
+        case VK_POSTFX_PIPELINE_AO:
+            pipeline            = &vk.ao_pipeline;
+            fs_module           = vk.shaders.ao_fs;
+            renderpass          = vk.render_pass.ao.handle;
+            layout              = vk.pipeline_layout_post_process;
+            samples             = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name       = "ambient occlusion";
+            blend               = qtrue;
+            break;
         case VK_POSTFX_PIPELINE_BLOOM_EXTRACT:
             pipeline            = &vk.bloom_extract_pipeline;
             fs_module           = vk.shaders.bloom_fs;
@@ -1660,9 +1684,15 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
 
     Com_Memset(&attachment_blend_state, 0, sizeof(attachment_blend_state));
     attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    if ( blend ) {
+    if (program_index == VK_POSTFX_PIPELINE_AO) {
+        attachment_blend_state.blendEnable = VK_FALSE;
+        attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+    } else if ( blend ) {
         attachment_blend_state.blendEnable = VK_TRUE;
-        attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        // Screen blend only the final bloom pass. Keep additive dynamic glow intact.
+        attachment_blend_state.srcColorBlendFactor =
+            (program_index == VK_POSTFX_PIPELINE_BLOOM_BLEND && r_vkBloomGuard->integer)
+                ? VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR : VK_BLEND_FACTOR_ONE;
         attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
     }
     else {
@@ -2276,6 +2306,8 @@ static void vk_create_bloom_pipelines( void )
     uint32_t height = gls.captureHeight;
     uint32_t i;
 
+    if (vk.aoActive)
+        vk_create_post_process_pipeline(VK_POSTFX_PIPELINE_AO, glConfig.vidWidth, glConfig.vidHeight);
     vk_create_post_process_pipeline( VK_POSTFX_PIPELINE_BLOOM_EXTRACT, width, height );
 
     for ( i = 0; i < ARRAY_LEN( vk.bloom_blur_pipeline ); i += 2 ) {
@@ -2351,6 +2383,7 @@ void vk_destroy_pipelines( qboolean resetCounter )
     }
 
     vk_destroy_pipeline( &vk.gamma_pipeline );
+    vk_destroy_pipeline( &vk.ao_pipeline );
     vk_destroy_pipeline( &vk.bloom_extract_pipeline );
     vk_destroy_pipeline( &vk.bloom_blend_pipeline );
     vk_destroy_pipeline( &vk.dglow_blend_pipeline );

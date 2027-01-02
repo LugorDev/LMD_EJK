@@ -1698,6 +1698,68 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 R_LoadSubmodels
 =================
 */
+// Only fixed world geometry supplies fixtures. Never anchor lights to a
+// door's untransformed brush vertices or to an instanced submap.
+static void R_LoadSurfaceLighting(world_t &world, const bmodel_t &model) {
+	const int limit = 512;
+	static unsigned serial = 0;
+	world.transportId = ++serial;
+	world.numFixtures = 0;
+	world.fixtures = nullptr;
+	int heights = 0;
+	for (int i = 0; i < model.numSurfaces; ++i) {
+		const msurface_t &surface = model.firstSurface[i];
+		shader_t *sh = surface.shader;
+		if (!sh || sh->isSky) continue;
+		if ((r_vkParallax->value > 0 || r_vkSurfaces->value > 0) && !sh->heightChecked && sh->sort == SS_OPAQUE &&
+			!Q_stricmpn(sh->name, "textures/", 9) && strlen(sh->name) + 2 < MAX_QPATH) {
+			sh->heightChecked = true;
+			char path[MAX_QPATH];
+			sh->packedSurface = false;
+			sh->heightMap = nullptr;
+			if (r_vkSurfaces->value > 0 && strlen(sh->name)+4 < MAX_QPATH) {
+				Com_sprintf(path, sizeof(path), "%s_pbr", sh->name);
+				sh->heightMap = R_FindImageFile(path, IMGFLAG_MIPMAP | IMGFLAG_PICMIP | IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION);
+				sh->packedSurface = sh->heightMap != nullptr;
+			}
+			if (!sh->packedSurface) {
+				Com_sprintf(path, sizeof(path), "%s_h", sh->name);
+				sh->heightMap = R_FindImageFile(path, IMGFLAG_MIPMAP | IMGFLAG_PICMIP | IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION);
+			}
+			if (sh->heightMap) ++heights;
+		}
+		if (!surface.data || *surface.data != SF_FACE || world.numFixtures >= limit) continue;
+		const auto *face = (const srfSurfaceFace_t *)surface.data;
+		if (face->plane.normal[2] > -0.65f || face->numPoints < 3) continue;
+		char name[MAX_QPATH];
+		Q_strncpyz(name, sh->name, sizeof(name));
+		for (char *p = name; *p; ++p) if (*p >= 'A' && *p <= 'Z') *p += 'a' - 'A';
+		if (!strstr(name, "light") && !strstr(name, "lamp")) continue;
+		if (strstr(name, "nolight") || strstr(name, "floor") || strstr(name, "lightmap")) continue;
+		vec3_t mins, maxs, center;
+		ClearBounds(mins, maxs);
+		for (int j = 0; j < face->numPoints; ++j) AddPointToBounds(face->points[j], mins, maxs);
+		float span = fmaxf(maxs[0]-mins[0], maxs[1]-mins[1]);
+		if (!(span >= 6 && span <= 512)) continue;
+		VectorAdd(mins, maxs, center);
+		VectorScale(center, 0.5f, center);
+		VectorMA(center, 5.0f, face->plane.normal, center);
+		bool duplicate = false;
+		for (int j = 0; j < world.numFixtures; ++j)
+			if (DistanceSquared(center, world.fixtures[j].origin) < 48*48) { duplicate = true; break; }
+		if (duplicate) continue;
+		if (!world.fixtures) world.fixtures = (ceilingLight_t *)Hunk_Alloc(limit * sizeof(ceilingLight_t), h_low);
+		auto &light = world.fixtures[world.numFixtures++];
+		VectorCopy(center, light.origin);
+		light.radius = Com_Clamp(210, 390, 195 + span * 0.9f);
+		if (strstr(name, "yellow") || (strstr(name, "ylight") && !strstr(name, "blue"))) VectorSet(light.color, 1.0f, 0.76f, 0.45f);
+		else if (strstr(name, "blue")) VectorSet(light.color, 0.46f, 0.73f, 1.0f);
+		else VectorSet(light.color, 0.86f, 0.93f, 1.0f);
+	}
+	if (r_vkCeilingLights->value || r_vkParallax->value)
+		ri.Printf(PRINT_ALL, "Vulkan: %d overhead fixtures, %d custom height maps\n", world.numFixtures, heights);
+}
+
 static	void R_LoadSubmodels( const lump_t *l, world_t &worldData, int index ) {
 	dmodel_t	*in;
 	bmodel_t	*out;
@@ -2388,6 +2450,10 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	R_LoadMarksurfaces (&header->lumps[LUMP_LEAFSURFACES], worldData);
 	R_LoadNodesAndLeafs (&header->lumps[LUMP_NODES], &header->lumps[LUMP_LEAFS], worldData);
 	R_LoadSubmodels (&header->lumps[LUMP_MODELS], worldData, index);
+	if (!index && header->lumps[LUMP_MODELS].filelen >= sizeof(dmodel_t) &&
+		worldData.bmodels[0].firstSurface == worldData.surfaces &&
+		(unsigned)worldData.bmodels[0].numSurfaces <= (unsigned)worldData.numsurfaces)
+		R_LoadSurfaceLighting(worldData, worldData.bmodels[0]);
 	R_LoadVisibility( &header->lumps[LUMP_VISIBILITY], worldData );
 
 #ifdef USE_VBO

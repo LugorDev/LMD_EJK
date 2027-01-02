@@ -208,7 +208,8 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 		}
 	}
 
-	if ( num_stages == 0 )
+	if ( !num_stages || (uint32_t)index >= ARRAY_LEN(vk.surface_sprites_ssbo) ||
+		!vk.surface_sprites_ssbo_item_size || num_stages > UINT32_MAX / vk.surface_sprites_ssbo_item_size )
 		return qfalse;
 
 	vk_storage_buffer_t *buffer = &vk.surface_sprites_ssbo[index];
@@ -258,6 +259,10 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 			block.fxAlphaStart		= ss->fxAlphaStart;
 			block.fxAlphaEnd		= ss->fxAlphaEnd;
 
+			if (stage_offset > buffer->size || sizeof(block) > buffer->size - stage_offset) {
+				ri.Error(ERR_DROP, "Vulkan sprite stage exceeds allocated storage");
+				return qfalse;
+			}
 			// copy to storage buffer
 			uint8_t *dst = (uint8_t *)buffer->buffer_ptr + stage_offset;
 			Com_Memcpy( dst, &block, sizeof(SurfaceSpriteBlock) );
@@ -790,7 +795,7 @@ void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index )
 			if ( (num_instances + num_surf_instances) > estimate_num_instances )
 				ri.Error( ERR_DROP, "Too many sprite instances: %d > %d", num_instances + num_surf_instances, estimate_num_instances );
 
-			if ( num_surfs > estimate_num_surfs )
+			if ( num_surfs >= estimate_num_surfs )
 				ri.Error(ERR_DROP, "sprites surf overflow");
 
 			sprites_surf[num_surfs++] = vk_build_surface_sprite_stage(
@@ -802,6 +807,19 @@ void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index )
 				num_surf_instances
 			);
 
+			// Sprite upload memory is temporary. Keep the opaque-mask inputs
+			// in the world hunk, which is released on map unload.
+			auto *bucket=sprites_surf[num_surfs-1];
+			bucket->shadowInstances=nullptr;
+			bucket->shadowImage=stage->bundle[0].image[0];
+			if(index==0 && num_instances+num_surf_instances<=65536 &&
+				(stage->ss->type==SURFSPRITE_VERTICAL || stage->ss->type==SURFSPRITE_ORIENTED ||
+				 stage->ss->type==SURFSPRITE_FLATTENED) && stage->ss->facing!=SURFSPRITE_FACING_UP) {
+				size_t bytes=sizeof(sprite_t)*num_surf_instances;
+				auto *copy=(sprite_t*)ri.Hunk_Alloc(int(bytes),h_low);
+				Com_Memcpy(copy,sprite_instances+num_instances,bytes);
+				bucket->shadowInstances=copy;
+			}
 			num_instances += num_surf_instances;
 			++sprite_index;
 		}

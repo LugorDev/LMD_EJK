@@ -274,6 +274,12 @@ static void create_depth_attachment( uint32_t width, uint32_t height, VkSampleCo
     desc.samples = samples;
     desc.tiling = VK_IMAGE_TILING_OPTIMAL;
 	desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+	if (vk.aoActive && image == &vk.depth_image)
+		desc.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (image == &vk.previousDepth)
+        desc.usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (image == &vk.depth_image && vk.previousDepth)
+        desc.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 	if ( allowTransient ) {
 		desc.usage |= VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
 	}
@@ -292,7 +298,8 @@ static void create_depth_attachment( uint32_t width, uint32_t height, VkSampleCo
     if (dedicated)
         vk_alloc_attachment_memory();
 
-    vk_add_attachment_desc( *image, image_view, desc.usage, &memory_requirements, vk.depth_format, image_aspect_flags, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+    vk_add_attachment_desc( *image, image_view, desc.usage, &memory_requirements, vk.depth_format, image_aspect_flags,
+        image == &vk.previousDepth ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
     if (dedicated)
         vk_alloc_attachment_memory();
 }
@@ -402,6 +409,48 @@ void vk_create_attachments( void )
         }
     }
 
+    // Only the main, single-sample depth attachment is sampled between passes.
+    vk.aoActive = qfalse;
+#ifndef USE_REVERSED_DEPTH
+    if (r_vkAmbientOcclusion->integer && vk.bloomActive && vk.fboActive && vkSamples == 1) {
+        VkImageFormatProperties props = {};
+        if (qvkGetPhysicalDeviceImageFormatProperties(vk.physical_device, vk.depth_format,
+                VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                0, &props) == VK_SUCCESS && (props.sampleCounts & VK_SAMPLE_COUNT_1_BIT) &&
+                props.maxExtent.width >= (uint32_t)glConfig.vidWidth &&
+                props.maxExtent.height >= (uint32_t)glConfig.vidHeight)
+            vk.aoActive = qtrue;
+    }
+#endif
+    if (vk.aoActive) {
+        VkImageFormatProperties props = {};
+        const VkImageUsageFlags use = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        if (qvkGetPhysicalDeviceImageFormatProperties(vk.physical_device, vk.color_format,
+            VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, use, 0, &props) != VK_SUCCESS ||
+            props.maxExtent.width < (unsigned)glConfig.vidWidth || props.maxExtent.height < (unsigned)glConfig.vidHeight)
+            vk.aoActive = qfalse;
+        else
+            create_color_attachment(glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
+                use, &vk.sceneCopy, &vk.sceneCopyView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse);
+    }
+    vk.temporalValid = false;
+    if (vk.aoActive && r_vkTemporal->value > 0) {
+        const auto available = [](VkImageUsageFlags transfer) {
+            VkImageFormatProperties p = {};
+            return qvkGetPhysicalDeviceImageFormatProperties(vk.physical_device,vk.depth_format,VK_IMAGE_TYPE_2D,
+                VK_IMAGE_TILING_OPTIMAL,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | transfer,
+                0,&p)==VK_SUCCESS && (p.sampleCounts & VK_SAMPLE_COUNT_1_BIT) &&
+                p.maxExtent.width >= unsigned(glConfig.vidWidth) && p.maxExtent.height >= unsigned(glConfig.vidHeight);
+        };
+        if (available(VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && available(VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+            create_color_attachment(glConfig.vidWidth,glConfig.vidHeight,VK_SAMPLE_COUNT_1_BIT,vk.color_format,
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,&vk.previousColor,&vk.previousColorView,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,qfalse);
+            create_depth_attachment(glConfig.vidWidth,glConfig.vidHeight,VK_SAMPLE_COUNT_1_BIT,
+                &vk.previousDepth,&vk.previousDepthView,qfalse);
+        } else ri.Printf(PRINT_WARNING,"Vulkan temporal filter unavailable for this depth format.\n");
+    }
     // depth
     create_depth_attachment( glConfig.vidWidth, glConfig.vidHeight, (VkSampleCountFlagBits)vkSamples,
         &vk.depth_image, &vk.depth_image_view,
@@ -414,6 +463,21 @@ void vk_create_attachments( void )
         VK_SET_OBJECT_NAME( vk.image_memory[i], va("framebuffer memory chunk %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_DEVICE_MEMORY_EXT );
     }
 
+    if (vk.aoActive) {
+        VkImageViewCreateInfo info = {};
+        info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        info.image = vk.depth_image;
+        info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        info.format = vk.depth_format;
+        info.subresourceRange = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1 };
+        VK_REQUIRE_SUCCESS(qvkCreateImageView(vk.device, &info, NULL, &vk.ao_depth_view));
+        if (vk.previousDepth) {
+            info.image = vk.previousDepth;
+            VK_REQUIRE_SUCCESS(qvkCreateImageView(vk.device,&info,NULL,&vk.previousDepthSample));
+            ri.Printf(PRINT_ALL,"Vulkan temporal history allocated\n");
+        }
+        ri.Printf(PRINT_ALL, "Vulkan ambient occlusion enabled\n");
+    }
     VK_SET_OBJECT_NAME( vk.depth_image, "depth attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
     VK_SET_OBJECT_NAME( vk.depth_image_view, "depth attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
 
@@ -518,8 +582,20 @@ void vk_destroy_attachments( void )
 {
     uint32_t i;
 
+    if (vk.ao_depth_view) {
+        qvkDestroyImageView(vk.device, vk.ao_depth_view, NULL);
+        vk.ao_depth_view = VK_NULL_HANDLE;
+    }
     vk_destroy_image( &vk.depth_image, &vk.depth_image_view );
     vk_destroy_image( &vk.msaa_image, &vk.msaa_image_view );
+    vk.temporalValid = false;
+    if (vk.previousDepthSample) {
+        qvkDestroyImageView(vk.device,vk.previousDepthSample,NULL);
+        vk.previousDepthSample = VK_NULL_HANDLE;
+    }
+    vk_destroy_image(&vk.previousDepth,&vk.previousDepthView);
+    vk_destroy_image(&vk.previousColor,&vk.previousColorView);
+    vk_destroy_image(&vk.sceneCopy, &vk.sceneCopyView);
     vk_destroy_image( &vk.color_image, &vk.color_image_view );
     vk_destroy_image( &vk.refraction_extract_image, &vk.refraction_extract_image_view );
     vk_destroy_image( &vk.capture.image, &vk.capture.image_view );

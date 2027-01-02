@@ -229,7 +229,7 @@ void G2API_CleanEntAttachments(void)
 }
 
 #ifdef _G2_LISTEN_SERVER_OPT
-void CopyBoneCache(CBoneCache *to, CBoneCache *from);
+CBoneCache *CopyBoneCache(CBoneCache *to, const CBoneCache *from, boneInfo_v &bones);
 #endif
 
 qboolean G2API_OverrideServerWithClientData(CGhoul2Info_v& ghoul2, int modelIndex)
@@ -277,16 +277,9 @@ qboolean G2API_OverrideServerWithClientData(CGhoul2Info_v& ghoul2, int modelInde
 	serverInstance->mSurfaceRoot = clientInstance->mSurfaceRoot;
 	serverInstance->mTransformedVertsArray = clientInstance->mTransformedVertsArray;
 
-	if (!serverInstance->mBoneCache)
-	{ //if this is the case.. I guess we can use the client one instead
-		serverInstance->mBoneCache = clientInstance->mBoneCache;
-	}
-
-	//Copy the contents of the client cache over the contents of the server cache
-	if (serverInstance->mBoneCache != clientInstance->mBoneCache)
-	{
-		CopyBoneCache(serverInstance->mBoneCache, clientInstance->mBoneCache);
-	}
+	if (serverInstance != clientInstance)
+		serverInstance->mBoneCache = CopyBoneCache(serverInstance->mBoneCache,
+			clientInstance->mBoneCache, serverInstance->mBlist);
 
 	serverInstance->mSkelFrameNum = clientInstance->mSkelFrameNum;
 	return qtrue;
@@ -676,6 +669,7 @@ void RestoreGhoul2InfoArray()
 
 void SaveGhoul2InfoArray()
 {
+	if (!singleton) return;
 	size_t size = singleton->GetSerializedSize();
 	void *data = Z_Malloc (size, TAG_GHOUL2);
 #ifdef _DEBUG
@@ -687,6 +681,7 @@ void SaveGhoul2InfoArray()
 #endif
 	if ( !ri.PD_Store (PERSISTENT_G2DATA, data, size) )
 	{
+		Z_Free(data);
 		Com_Printf (S_COLOR_RED "ERROR: Failed to store persistent renderer data.\n");
 	}
 }
